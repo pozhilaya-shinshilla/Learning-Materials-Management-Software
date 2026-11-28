@@ -24,7 +24,7 @@ from src.repositories.interfaces import (
     MaterialRevisionRepository,
     TopicRepository,
 )
-from src.services.event_log_service import EventLogService
+from src.services.event_log import EventLogService
 from src.services.file_validation import (
     FileCheck,
     FileValidationHandler,
@@ -45,7 +45,7 @@ class MaterialService:
         discipline_repository: DisciplineRepository,
         topic_repository: TopicRepository,
         revision_repository: MaterialRevisionRepository,
-        event_log_service: EventLogService,
+        event_log: EventLogService,
         file_storage: FileStorage,
         file_validator: FileValidationHandler | None = None,
         transaction_hooks: TransactionHooks | None = None,
@@ -59,7 +59,7 @@ class MaterialService:
         self._material_repository = material_repository
         self._discipline_repository = discipline_repository
         self._topic_repository = topic_repository
-        self._event_log_service = event_log_service
+        self._event_log = event_log
         self._file_storage = file_storage
         self._revision_repository = revision_repository
         self._file_validator = file_validator or build_file_validation_chain(
@@ -103,8 +103,8 @@ class MaterialService:
             storage_path=stored.storage_path,
         )
         created = self._material_repository.add(material)
-        self._event_log_service.record(author.id, EventType.MATERIAL_CREATED, created.title)
-        self._event_log_service.record(author.id, EventType.FILE_UPLOADED, created.file_name)
+        self._event_log.record(author.id, EventType.MATERIAL_CREATED, created.title)
+        self._event_log.record(author.id, EventType.FILE_UPLOADED, created.file_name)
         return created
 
     def edit_material(
@@ -139,7 +139,7 @@ class MaterialService:
         material.discipline_id = new_discipline_id
         material.topic_id = new_topic_id
         self._material_repository.update(material)
-        self._event_log_service.record(editor.id, EventType.MATERIAL_EDITED, material.title)
+        self._event_log.record(editor.id, EventType.MATERIAL_EDITED, material.title)
         return material
 
     def undo_last_edit(self, editor: User, material_id: int) -> Material:
@@ -151,7 +151,7 @@ class MaterialService:
             raise NothingToUndoError()
         material.restore(memento)
         self._material_repository.update(material)
-        self._event_log_service.record(editor.id, EventType.MATERIAL_EDIT_UNDONE, material.title)
+        self._event_log.record(editor.id, EventType.MATERIAL_EDIT_UNDONE, material.title)
         return material
 
     def can_undo(self, material_id: int) -> bool:
@@ -169,7 +169,7 @@ class MaterialService:
         self._material_repository.delete(material_id)
         if material.storage_path:
             self._hooks.on_commit(partial(self._file_storage.delete, material.storage_path))
-        self._event_log_service.record(remover.id, EventType.MATERIAL_DELETED, material.title)
+        self._event_log.record(remover.id, EventType.MATERIAL_DELETED, material.title)
 
     def list_materials(self) -> list[Material]:
         """Вернуть все материалы каталога."""
@@ -205,7 +205,7 @@ class MaterialService:
     def record_download(self, downloader: User, material_id: int) -> None:
         """Записать в журнал, что пользователь скачал файл материала."""
         material = self._get_existing_material(material_id)
-        self._event_log_service.record(downloader.id, EventType.MATERIAL_DOWNLOADED, material.title)
+        self._event_log.record(downloader.id, EventType.MATERIAL_DOWNLOADED, material.title)
 
     def _get_existing_material(
         self, material_id: int, *, for_update: bool = False, acting_user: User | None = None
@@ -263,3 +263,4 @@ class MaterialService:
         self._require_material_manager(user)
         if user.role is Role.TEACHER and material.author_id != user.id:
             raise ForeignMaterialAccessError()
+
