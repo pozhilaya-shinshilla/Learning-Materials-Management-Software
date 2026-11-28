@@ -11,7 +11,7 @@ from __future__ import annotations
 from src.domain.enums import EventType
 from src.domain.models import Event
 from src.repositories.interfaces import AuthTokenRepository
-from src.services.event_log_service import EventObserver
+from src.services.event_log import EventObserver
 
 
 class TokenRevocationObserver(EventObserver):
@@ -25,3 +25,4 @@ class TokenRevocationObserver(EventObserver):
         """Отозвать токены при событии «пароль изменён»; остальные события не интересны."""
         if event.event_type is EventType.PASSWORD_RESET and event.user_id is not None:
             self._token_repository.delete_by_user(event.user_id)
+
