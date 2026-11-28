@@ -24,7 +24,7 @@ from src.domain.exceptions import (
 from src.domain.models import Discipline, Topic
 from src.domain.validation import MAX_TITLE_LENGTH
 from src.services.file_validation import build_file_validation_chain
-from src.services.material_service import MaterialService
+from src.services.material import MaterialService
 from tests.fakes import make_material
 
 pytestmark = pytest.mark.usefixtures("reference_data")
