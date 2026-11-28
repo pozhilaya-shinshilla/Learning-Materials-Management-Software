@@ -21,7 +21,7 @@ from src.bootstrap import (
 )
 from src.configs.settings import AdminSettings
 from src.domain.enums import Role
-from tests.memory import InMemoryRepositoryFactory
+from tests.memory import InMemoryRepositories
 
 ADMIN = AdminSettings("admin", "admin@example.org", "Admin12345!")
 PASSWORD = "Password123!"
@@ -47,7 +47,7 @@ def api_context(request, tmp_path, email_sender) -> ApplicationContext:
             upload_root=tmp_path / "uploads",
         )
     return build_application_context(
-        InMemoryRepositoryFactory(),
+        InMemoryRepositories(),
         email_sender=email_sender,
         upload_root=tmp_path / "uploads",
         admin=ADMIN,
