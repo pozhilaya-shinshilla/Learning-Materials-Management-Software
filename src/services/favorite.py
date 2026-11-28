@@ -8,7 +8,7 @@ from src.domain.exceptions import (
 )
 from src.domain.models import Favorite, Material, User
 from src.repositories.interfaces import FavoriteRepository, MaterialRepository
-from src.services.event_log_service import EventLogService
+from src.services.event_log import EventLogService
 
 
 class FavoriteService:
@@ -18,12 +18,12 @@ class FavoriteService:
         self,
         favorite_repository: FavoriteRepository,
         material_repository: MaterialRepository,
-        event_log_service: EventLogService,
+        event_log: EventLogService,
     ) -> None:
         """Принять хранилища избранного и материалов и сервис журнала событий."""
         self._favorite_repository = favorite_repository
         self._material_repository = material_repository
-        self._event_log_service = event_log_service
+        self._event_log = event_log
 
     def add_favorite(self, user: User, material_id: int) -> Favorite:
         """Добавить материал в избранное пользователя."""
@@ -33,7 +33,7 @@ class FavoriteService:
         if self._favorite_repository.exists(user.id, material_id):
             raise DuplicateFavoriteError(title=material.title)
         favorite = self._favorite_repository.add(Favorite(user_id=user.id, material_id=material_id))
-        self._event_log_service.record(user.id, EventType.FAVORITE_ADDED, material.title)
+        self._event_log.record(user.id, EventType.FAVORITE_ADDED, material.title)
         return favorite
 
     def remove_favorite(self, user: User, material_id: int) -> None:
@@ -46,7 +46,7 @@ class FavoriteService:
         material = self._material_repository.get_by_id(material_id)
         if material is None:
             raise FavoriteNotFoundError(material_id=material_id)
-        self._event_log_service.record(user.id, EventType.FAVORITE_REMOVED, material.title)
+        self._event_log.record(user.id, EventType.FAVORITE_REMOVED, material.title)
 
     def list_favorites(self, user: User) -> list[Material]:
         """Вернуть материалы, добавленные пользователем в избранное."""
