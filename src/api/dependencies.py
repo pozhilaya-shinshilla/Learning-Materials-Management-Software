@@ -7,7 +7,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from typing import Annotated
 
 from fastapi import Depends, Request
@@ -47,21 +46,27 @@ TokenDep = Annotated[str, Depends(get_token)]
 
 def get_current_user(token: TokenDep, context: ContextDep) -> User:
     """Вернуть актуального пользователя по токену (роль и блокировка читаются из БД)."""
-    return context.session_service.authenticate(token)
+    return context.session.authenticate(token)
 
 
 CurrentUser = Annotated[User, Depends(get_current_user)]
 
 
-def require_roles(*roles: Role) -> Callable[[User], User]:
-    """Создать зависимость, пропускающую только пользователей с одной из перечисленных ролей."""
+class RoleChecker:
+    """Зависимость, проверяющая наличие одной из разрешённых ролей."""
 
-    def checker(user: CurrentUser) -> User:
-        if user.role not in roles:
+    def __init__(self, roles: tuple[Role, ...]) -> None:
+        self.roles = roles
+
+    def __call__(self, user: CurrentUser) -> User:
+        if user.role not in self.roles:
             raise AuthorizationError()
         return user
 
-    return checker
+
+def require_roles(*roles: Role) -> RoleChecker:
+    """Создать зависимость проверки роли без вложенных функций."""
+    return RoleChecker(roles)
 
 
 AdminUser = Annotated[User, Depends(require_roles(Role.ADMIN))]
