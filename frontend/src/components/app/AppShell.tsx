@@ -45,12 +45,13 @@ function Brand() {
     <Link to="/" className="flex min-w-0 items-center gap-3 rounded-md py-1">
       <span
         aria-hidden="true"
-        className="flex size-10 shrink-0 items-center justify-center rounded-md border border-dashed border-input text-primary"
+        className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground"
       >
         <BookOpen className="size-5" />
       </span>
       <span className="min-w-0 leading-tight">
-        <span className="block truncate font-serif text-lg font-semibold">Учебные материалы</span>
+        <span className="block truncate text-lg font-bold">Учебные материалы</span>
+        <span className="block text-xs text-muted-foreground">Электронная библиотека</span>
       </span>
     </Link>
   )
@@ -130,8 +131,8 @@ function UserMenu() {
 
 const linkClass = ({ isActive }: { isActive: boolean }) =>
   cn(
-    'inline-flex h-11 items-center gap-2 border-b-2 px-3 text-sm font-semibold transition-colors [&_svg]:size-4',
-    isActive ? 'border-highlight text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
+    'flex h-12 items-center gap-3 rounded-lg px-3 text-sm font-semibold transition-colors [&_svg]:size-5',
+    isActive ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent hover:text-foreground',
   )
 
 export function AppShell() {
@@ -141,26 +142,32 @@ export function AppShell() {
   const location = useLocation()
 
   return (
-    <div className="flex min-h-screen flex-col">
+    <div className="min-h-screen lg:pl-64">
       <a
         href="#content"
         className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-[60] focus:rounded-md focus:bg-primary focus:px-4 focus:py-3 focus:text-primary-foreground"
       >
         К содержимому
       </a>
-      <header className="sticky top-0 z-40 border-b border-border bg-card">
-        <div className="mx-auto flex w-full max-w-7xl items-center gap-2 px-4 py-2">
-          <div className="min-w-0 flex-1 lg:flex-none">
-            <Brand />
-          </div>
-          <nav aria-label="Основная навигация" className="ml-4 hidden flex-1 items-center gap-1 lg:flex">
-            {items.map((item) => (
-              <NavLink key={item.to} to={item.to} end={item.end} className={linkClass}>
-                {item.icon}
-                {item.label}
-              </NavLink>
-            ))}
-          </nav>
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col gap-8 border-r bg-card p-5 lg:flex">
+        <Brand />
+        <nav aria-label="Основная навигация" className="flex flex-col gap-1.5">
+          <p className="mb-2 px-3 text-xs font-semibold uppercase tracking-widest text-muted-foreground">Рабочее пространство</p>
+          {items.map((item) => (
+            <NavLink key={item.to} to={item.to} end={item.end} className={linkClass}>
+              {item.icon}{item.label}
+            </NavLink>
+          ))}
+        </nav>
+        <div className="mt-auto rounded-xl bg-muted p-4">
+          <p className="truncate font-semibold">{user?.login}</p>
+          <p className="text-sm text-muted-foreground">{user ? ROLE_LABEL[user.role] : ''}</p>
+        </div>
+      </aside>
+      <header className="sticky top-0 z-30 border-b bg-card">
+        <div className="mx-auto flex w-full max-w-7xl items-center justify-between gap-2 px-4 py-3 sm:px-6">
+          <div className="min-w-0 flex-1 lg:hidden"><Brand /></div>
+          <p className="hidden text-sm font-semibold text-muted-foreground lg:block">{items.find((item) => item.to === location.pathname)?.label ?? 'Учебные материалы'}</p>
           <div className="flex shrink-0 items-center gap-1">
             <div className="hidden lg:block">
               <ThemeMenu />
@@ -209,9 +216,10 @@ export function AppShell() {
           </div>
         </div>
       </header>
-      <main id="content" tabIndex={-1} className="mx-auto w-full max-w-7xl flex-1 px-4 py-6">
+      <main id="content" tabIndex={-1} className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:py-8">
         <Outlet />
       </main>
     </div>
   )
 }
+
