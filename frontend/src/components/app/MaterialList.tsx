@@ -1,3 +1,4 @@
+import { FileText } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import type { Material } from '@/api/types'
 import { Card } from '@/components/ui/card'
@@ -14,7 +15,9 @@ import { useAuthorLabel, useCatalogNames } from './material-hooks'
 export function MaterialList({
   materials,
   actions,
+  view = 'table',
 }: {
+  view?: 'grid' | 'table'
   materials: Material[]
   actions?: (material: Material) => React.ReactNode
 }) {
@@ -23,7 +26,7 @@ export function MaterialList({
   const authorLabel = useAuthorLabel()
   const showAuthor = materials.some((m) => authorLabel(m) !== null)
 
-  if (wide) {
+  if (wide && view === 'table') {
     return (
       <Table>
         <TableHeader>
@@ -82,12 +85,13 @@ export function MaterialList({
   }
 
   return (
-    <ul className="grid gap-3 sm:grid-cols-2">
+    <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
       {materials.map((m) => {
         const author = authorLabel(m)
         return (
           <li key={m.id} className="min-w-0">
-            <Card className="flex h-full flex-col gap-3 p-4">
+            <Card className="flex h-full flex-col gap-4 p-5 transition-shadow hover:shadow-md">
+              <div className="flex items-center justify-between"><span className="rounded-xl bg-accent p-3 text-primary"><FileText className="size-6" aria-hidden="true" /></span><FileTypeBadge type={m.file_type} /></div>
               <div className="min-w-0">
                 <Link
                   to={`/materials/${m.id}`}
@@ -108,7 +112,7 @@ export function MaterialList({
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground">
                   <dt className="sr-only">Файл</dt>
                   <dd className="flex items-center gap-2">
-                    <FileTypeBadge type={m.file_type} /> {formatFileSize(m.file_size_bytes)}
+                    {formatFileSize(m.file_size_bytes)}
                   </dd>
                   <dt className="sr-only">Загружен</dt>
                   <dd>{formatDateTime(m.uploaded_at)}</dd>
@@ -120,7 +124,7 @@ export function MaterialList({
                   ) : null}
                 </div>
               </dl>
-              <div className="mt-auto flex flex-wrap items-center gap-1 pt-1">
+              <div className="mt-auto flex flex-wrap items-center gap-1 border-t pt-3">
                 <DownloadButton material={m} />
                 <FavoriteButton material={m} />
                 {actions?.(m)}
@@ -132,3 +136,4 @@ export function MaterialList({
     </ul>
   )
 }
+
