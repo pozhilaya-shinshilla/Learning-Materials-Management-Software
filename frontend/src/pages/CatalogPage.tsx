@@ -1,4 +1,4 @@
-import { FilterX, LibraryBig, Plus, Search, SlidersHorizontal } from 'lucide-react'
+import { FilterX, LibraryBig, Plus, Search, SlidersHorizontal, LayoutGrid, List } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useDisciplines, useMaterials, useTopics } from '@/api/queries'
@@ -25,6 +25,7 @@ export default function CatalogPage() {
   const [params, setParams] = useSearchParams()
   const wide = useIsWide()
   const [filtersOpen, setFiltersOpen] = useState(false)
+  const [view, setView] = useState<'grid' | 'table'>('grid')
 
   const q = params.get('q') ?? ''
   const discipline = params.get('discipline') ?? ''
@@ -102,7 +103,10 @@ export default function CatalogPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <PageHeader title="Каталог материалов" description="Лекции, методические указания и другие учебные материалы кафедры." />
+      <section className="catalog-hero rounded-2xl p-6 sm:p-8">
+        <p className="mb-3 text-sm font-semibold tracking-wide">ЭЛЕКТРОННАЯ БИБЛИОТЕКА</p>
+        <PageHeader title="Каталог материалов" description="Лекции, методические указания и другие учебные материалы кафедры." actions={hasRole('teacher', 'admin') ? <Button variant="secondary" asChild><Link to="/manage?tab=add"><Plus /> Добавить материал</Link></Button> : undefined} />
+      </section>
 
       <section aria-label="Поиск и фильтры" className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4">
         <div className="flex flex-col gap-1.5">
@@ -197,6 +201,7 @@ export default function CatalogPage() {
         </div>
       </section>
 
+      <div className="flex flex-wrap items-center justify-between gap-2">
       <div aria-live="polite" className="text-sm text-muted-foreground">
         {result.isSuccess ? (
           <>
@@ -205,8 +210,13 @@ export default function CatalogPage() {
         ) : null}
       </div>
 
+      <div className="hidden items-center gap-1 rounded-lg border bg-card p-1 lg:flex" role="group" aria-label="Вид каталога">
+        <Button size="sm" variant={view === 'grid' ? 'default' : 'ghost'} aria-pressed={view === 'grid'} onClick={() => setView('grid')}><LayoutGrid /> Карточки</Button>
+        <Button size="sm" variant={view === 'table' ? 'default' : 'ghost'} aria-pressed={view === 'table'} onClick={() => setView('table')}><List /> Таблица</Button>
+      </div>
+      </div>
       {result.isLoading ? (
-        wide ? (
+        wide && view === 'table' ? (
           <TableSkeleton />
         ) : (
           <CardsSkeleton />
@@ -245,7 +255,7 @@ export default function CatalogPage() {
         )
       ) : (
         <div className={cn(result.isFetching && 'opacity-70 transition-opacity')}>
-          <MaterialList materials={slice} />
+          <MaterialList materials={slice} view={view} />
         </div>
       )}
 
