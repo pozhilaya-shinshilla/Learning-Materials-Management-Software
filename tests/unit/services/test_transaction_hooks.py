@@ -8,8 +8,8 @@ from src.domain.enums import EventType, Role
 from src.domain.exceptions import AuthenticationError
 from src.domain.models import Discipline, Topic
 from src.notifications.login_alerts import FailedLoginAlertObserver
-from src.services.auth_service import AuthService
-from src.services.material_service import MaterialService
+from src.services.auth import AuthService
+from src.services.material import MaterialService
 from src.services.transaction_hooks import ImmediateHooks
 from tests.fakes import RecordingHooks, make_event, make_user
 
