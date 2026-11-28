@@ -52,7 +52,7 @@ from src.dtos.requests import (
     MaterialListQuery,
 )
 from src.services.file_validation import FileCheck, FileSizeHandler
-from src.services.search_service import MaterialFilter, SearchService
+from src.services.search import MaterialFilter, SearchService
 from tests.fakes import RecordingEmailSender, make_material, make_user
 
 
@@ -62,15 +62,15 @@ def mailbox():
 
 
 @pytest.fixture
-def author(repository_factory):
+def author(repositories):
     """Автор материалов: хранилище не принимает материал без существующего пользователя."""
-    return repository_factory.create_user_repository().add(make_user(0, "author"))
+    return repositories.users.add(make_user(0, "author"))
 
 
 @pytest.fixture
-def app(repository_factory, tmp_path, mailbox):
+def app(repositories, tmp_path, mailbox):
     return build_application_context(
-        repository_factory,
+        repositories,
         email_sender=mailbox,
         upload_root=tmp_path / "uploads",
         admin=AdminSettings("admin", "admin@example.org", "Admin12345!"),
@@ -214,8 +214,8 @@ class TestPaging:
             MaterialListQuery(uploaded_from=date(2026, 5, 2), uploaded_to=date(2026, 5, 1))
 
     @pytest.fixture
-    def seven_materials(self, repository_factory, author):
-        repo = repository_factory.create_material_repository()
+    def seven_materials(self, repositories, author):
+        repo = repositories.materials
         for number in range(7):
             repo.add(make_material(0, title=f"Материал {number}"))
         return repo
@@ -243,35 +243,35 @@ class TestPaging:
 
 class TestEmptyCollections:
     def test_search_in_an_empty_catalog(self, app):
-        assert app.search_service.search(MaterialFilter()) == []
-        items, total = app.search_service.search_page(MaterialFilter(), limit=10)
+        assert app.search.search(MaterialFilter()) == []
+        items, total = app.search.search_page(MaterialFilter(), limit=10)
         assert (items, total) == ([], 0)
 
     def test_catalog_without_disciplines_and_topics(self, app):
-        assert app.catalog_service.list_disciplines() == []
-        assert app.catalog_service.list_all_topics() == []
-        assert app.catalog_service.list_topics(1) == []
+        assert app.catalog.list_disciplines() == []
+        assert app.catalog.list_all_topics() == []
+        assert app.catalog.list_topics(1) == []
 
-    def test_discipline_without_topics_has_an_empty_topic_list(self, app, repository_factory):
-        discipline = repository_factory.create_discipline_repository().add(Discipline(0, "Физика"))
-        assert app.catalog_service.list_topics(discipline.id) == []
+    def test_discipline_without_topics_has_an_empty_topic_list(self, app, repositories):
+        discipline = repositories.disciplines.add(Discipline(0, "Физика"))
+        assert app.catalog.list_topics(discipline.id) == []
 
     def test_new_user_has_no_favorites(self, app):
-        admin = app.auth_service.login("admin", "Admin12345!")
-        assert app.favorite_service.list_favorites(admin) == []
+        admin = app.auth.login("admin", "Admin12345!")
+        assert app.favorite.list_favorites(admin) == []
 
     def test_user_list_never_empty_because_of_the_seeded_admin(self, app):
-        admin = app.auth_service.login("admin", "Admin12345!")
-        assert [u.login for u in app.user_management_service.list_users(admin)] == ["admin"]
+        admin = app.auth.login("admin", "Admin12345!")
+        assert [u.login for u in app.user_management.list_users(admin)] == ["admin"]
 
     def test_admin_login_is_the_only_event_in_a_fresh_system(self, app):
-        admin = app.auth_service.login("admin", "Admin12345!")
-        events = app.event_log_service.list_events(admin)
+        admin = app.auth.login("admin", "Admin12345!")
+        events = app.event_log.list_events(admin)
         assert len(events) == 1 and events[0].event_type.value == "user_logged_in"
 
-    def test_filter_that_matches_nothing_returns_an_empty_list(self, app, repository_factory):
-        repository_factory.create_material_repository().add(make_material(0, title="Лекция"))
-        assert app.search_service.search(MaterialFilter(query="несуществующееслово")) == []
+    def test_filter_that_matches_nothing_returns_an_empty_list(self, app, repositories):
+        repositories.materials.add(make_material(0, title="Лекция"))
+        assert app.search.search(MaterialFilter(query="несуществующееслово")) == []
 
 
 # --- Поиск по датам ----------------------------------------------------------------------------
@@ -283,12 +283,12 @@ class TestDateRangeEdges:
     MSK = timezone(timedelta(hours=3))
 
     @pytest.fixture
-    def service(self, repository_factory):
-        return SearchService(repository_factory.create_material_repository(), self.MSK)
+    def service(self, repositories):
+        return SearchService(repositories.materials, self.MSK)
 
     @pytest.fixture
-    def stamped(self, repository_factory, author):
-        repo = repository_factory.create_material_repository()
+    def stamped(self, repositories, author):
+        repo = repositories.materials
 
         def add(title: str, moment: datetime) -> None:
             material = make_material(0, title=title)
@@ -344,54 +344,54 @@ class TestFileSizeEdges:
 class TestExpiryEdges:
     @pytest.fixture
     def opened(self, app, clock):
-        return app.session_service.open_session("admin", "Admin12345!")
+        return app.session.open_session("admin", "Admin12345!")
 
     def test_token_is_valid_a_second_before_expiry(self, app, clock, opened):
         clock.advance(hours=AUTH_TOKEN_TTL_HOURS, seconds=-1)
-        assert app.session_service.authenticate(opened.token).login == "admin"
+        assert app.session.authenticate(opened.token).login == "admin"
 
     def test_token_is_rejected_at_the_exact_moment_of_expiry(self, app, clock, opened):
         clock.advance(hours=AUTH_TOKEN_TTL_HOURS)
         with pytest.raises(InvalidTokenError):
-            app.session_service.authenticate(opened.token)
+            app.session.authenticate(opened.token)
 
     def test_expired_token_is_gone_for_good(self, app, clock, opened):
         clock.advance(hours=AUTH_TOKEN_TTL_HOURS, seconds=1)
         with pytest.raises(InvalidTokenError):
-            app.session_service.authenticate(opened.token)
+            app.session.authenticate(opened.token)
         clock.current -= timedelta(hours=1)  # время «откатилось», но токен уже удалён
         with pytest.raises(InvalidTokenError):
-            app.session_service.authenticate(opened.token)
+            app.session.authenticate(opened.token)
 
     @pytest.fixture
     def reset_code(self, app, mailbox):
-        admin = app.auth_service.login("admin", "Admin12345!")
-        app.auth_service.request_password_reset(admin.email)
+        admin = app.auth.login("admin", "Admin12345!")
+        app.auth.request_password_reset(admin.email)
         body = mailbox.sent[-1][2]
         return body.split("Код для восстановления пароля: ")[1].split("\n")[0]
 
     def test_reset_code_works_a_second_before_expiry(self, app, clock, reset_code):
         clock.advance(minutes=RESET_TOKEN_TTL_MINUTES, seconds=-1)
-        assert app.auth_service.check_reset_token(reset_code).login == "admin"
+        assert app.auth.check_reset_token(reset_code).login == "admin"
 
     def test_reset_code_still_works_at_the_exact_moment_of_expiry(self, app, clock, reset_code):
         clock.advance(minutes=RESET_TOKEN_TTL_MINUTES)
-        assert app.auth_service.check_reset_token(reset_code).login == "admin"
+        assert app.auth.check_reset_token(reset_code).login == "admin"
 
     def test_reset_code_fails_one_microsecond_later(self, app, clock, reset_code):
         clock.advance(minutes=RESET_TOKEN_TTL_MINUTES, microseconds=1)
         with pytest.raises(InvalidResetTokenError):
-            app.auth_service.check_reset_token(reset_code)
+            app.auth.check_reset_token(reset_code)
 
 
 # --- Правки материала: предел истории ----------------------------------------------------------
 
 
 class TestRevisionHistoryLimit:
-    def test_history_keeps_exactly_the_maximum_number_of_edits(self, repository_factory):
+    def test_history_keeps_exactly_the_maximum_number_of_edits(self, repositories):
         from src.domain.models import MaterialMemento
 
-        revisions = repository_factory.create_material_revision_repository()
+        revisions = repositories.material_revisions
         for index in range(MAX_REVISIONS_PER_MATERIAL + 1):
             revisions.push(1, MaterialMemento(f"версия {index}", "", 1, 1))
         popped = []
@@ -401,8 +401,8 @@ class TestRevisionHistoryLimit:
         assert popped[0] == f"версия {MAX_REVISIONS_PER_MATERIAL}"  # самая свежая
         assert popped[-1] == "версия 1"  # самая старая («версия 0» вытеснена)
 
-    def test_history_of_a_material_without_edits_is_empty(self, repository_factory):
-        revisions = repository_factory.create_material_revision_repository()
+    def test_history_of_a_material_without_edits_is_empty(self, repositories):
+        revisions = repositories.material_revisions
         assert revisions.pop(1) is None
         assert revisions.has_history(1) is False
 
