@@ -91,6 +91,25 @@ def build_application_context(
     transaction_scope: Callable[[], AbstractContextManager[None]] | None = None,
     transaction_hooks: TransactionHooks | None = None,
 ) -> ApplicationContext:
+    """Создать репозитории и сервисы, затем добавить учётную запись администратора.
+
+    `repositories` обязателен: данные всегда лежат в PostgreSQL (в `main.py` передаётся
+    `RepositorySet` с реализациями SQLAlchemy`). `transaction_scope` — контекстный менеджер транзакции: каждая
+    операция сервиса выполняется внутри него, а фиксирует транзакцию владелец сессии, а не
+    репозиторий. Без него транзакцией управляет вызывающий код (так собираются тесты).
+    `transaction_hooks` — тот же владелец транзакции (`TransactionManager`) в роли «по исходу»:
+    письма и удаление файлов откладываются до фиксации, а копия файла убирается при откате.
+    Область транзакции и хуки задаются вместе: письмо, отправленное из открытой транзакции,
+    держало бы соединение с БД и могло уйти, хотя транзакция откатится.
+    `email_sender`, `upload_root` и `admin` можно подменить: без подмены письма выводятся в консоль,
+    файлы сохраняются в `data/uploads`, а данные администратора берутся из переменных окружения
+    или `.env` (см. `load_admin_settings`).
+
+    Применяемые паттерны: «Заместитель»
+    (транзакция на операцию сервиса), «Декоратор» (повтор и лог отправки писем), «Адаптер»
+    (SMTP), «Наблюдатель» (письмо о неудачных входах, отзыв токенов после смены пароля),
+    «Хранитель» (история правок в БД), «Фасад» (`SessionService`: вход по токену для REST API).
+    """
     if (transaction_scope is None) != (transaction_hooks is None):
         raise ValueError("transaction_scope и transaction_hooks задаются только вместе")
     user_repository = repositories.users
@@ -201,6 +220,12 @@ def build_transactional_context(
     email_sender: EmailSender | None = None,
     upload_root: Path | None = None,
 ) -> ApplicationContext:
+    """Собрать приложение поверх PostgreSQL: сессия — единица работы (Unit of Work).
+
+    Единственное место, где `TransactionManager` соединяется с репозиториями и сервисами.
+    Им пользуются REST API и тесты, поэтому правила транзакций,
+    блокировок и отложенных писем у них одинаковые.
+    """
     transactions = TransactionManager(session_factory)
     return build_application_context(
         repositories=RepositorySet(
