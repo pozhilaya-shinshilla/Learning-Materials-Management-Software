@@ -8,7 +8,7 @@ from src.domain.enums import EventType
 from src.domain.exceptions import EventLogAccessError
 from src.domain.models import Event
 from src.notifications.login_alerts import FailedLoginAlertObserver
-from src.services.event_log_service import EventObserver
+from src.services.event_log import EventObserver
 from tests.fakes import RecordingEmailSender, make_event, make_user
 
 pytestmark = pytest.mark.usefixtures("reference_data")
