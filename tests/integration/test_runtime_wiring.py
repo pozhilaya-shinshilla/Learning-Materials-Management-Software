@@ -17,14 +17,14 @@ ADMIN = AdminSettings("admin", "admin@example.org", "Admin12345!")
 def test_every_service_runs_in_its_own_transaction(session_factory, tmp_path):
     context = build_transactional_context(session_factory, admin=ADMIN, upload_root=tmp_path)
     for name in (
-        "auth_service",
-        "user_management_service",
-        "material_service",
-        "search_service",
-        "favorite_service",
-        "event_log_service",
-        "catalog_service",
-        "session_service",
+        "auth",
+        "user_management",
+        "material",
+        "search",
+        "favorite",
+        "event_log",
+        "catalog",
+        "session",
     ):
         assert isinstance(getattr(context, name), TransactionalService), name
 
@@ -38,8 +38,8 @@ def test_seeded_admin_is_committed_by_the_unit_of_work(session_factory, tmp_path
 def test_failed_login_event_survives_the_domain_error(session_factory, tmp_path):
     """`DomainError` не откатывает работу: событие «неудачный вход» остаётся в журнале."""
     context = build_transactional_context(session_factory, admin=ADMIN, upload_root=tmp_path)
-    admin = context.auth_service.login("admin", "Admin12345!")
+    admin = context.auth.login("admin", "Admin12345!")
     with pytest.raises(AuthenticationError):
-        context.session_service.open_session("admin", "wrong-password")
-    events = context.event_log_service.list_events(admin)
+        context.session.open_session("admin", "wrong-password")
+    events = context.event_log.list_events(admin)
     assert "user_login_failed" in {event.event_type.value for event in events}
