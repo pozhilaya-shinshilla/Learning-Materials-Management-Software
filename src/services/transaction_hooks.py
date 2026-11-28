@@ -52,3 +52,4 @@ class ImmediateHooks(TransactionHooks):
 
     def on_rollback(self, action: Action) -> None:
         """Отката здесь не бывает: действие отбрасывается."""
+
