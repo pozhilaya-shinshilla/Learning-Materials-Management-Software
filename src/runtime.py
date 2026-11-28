@@ -12,6 +12,7 @@ from src.bootstrap import ApplicationContext, build_transactional_context
 from src.configs.settings import (
     ServerSettings,
     load_admin_settings,
+    load_server_settings,
     load_app_timezone,
     load_smtp_settings,
 )
@@ -50,6 +51,9 @@ def build_runtime_context() -> ApplicationContext:
     Выбрасывает `DomainError` (некорректные настройки, не применены миграции) или
     `SQLAlchemyError` (база недоступна): вызывающий код решает, как о них сообщить.
     """
+    server = load_server_settings()
+    check_configuration()
+    prepare_database(server)
     admin = load_admin_settings()
     ensure_database_ready(engine)
     return build_transactional_context(SessionFactory, admin=admin)
