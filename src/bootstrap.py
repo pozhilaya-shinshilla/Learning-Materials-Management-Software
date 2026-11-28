@@ -4,6 +4,7 @@ from collections.abc import Callable
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TypeVar, cast
 
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -24,19 +25,28 @@ from src.notifications.email_sender import (
 )
 from src.notifications.login_alerts import FailedLoginAlertObserver
 from src.notifications.smtp_sender import SmtpEmailSender
-from src.repositories.factory import RepositoryFactory, SQLAlchemyRepositoryFactory
-from src.repositories.interfaces import UserRepository
+from src.repositories.domain_adapters import (
+    SqlAuthTokenRepository, SqlDisciplineRepository, SqlEventRepository,
+    SqlFailedLoginRepository, SqlFavoriteRepository, SqlMaterialRepository,
+    SqlMaterialRevisionRepository, SqlPasswordResetTokenRepository, SqlTopicRepository,
+    SqlUserRepository,
+)
+from src.repositories.interfaces import (
+    AuthTokenRepository, DisciplineRepository, EventRepository, FailedLoginRepository,
+    FavoriteRepository, MaterialRepository, MaterialRevisionRepository,
+    PasswordResetTokenRepository, TopicRepository, UserRepository,
+)
 from src.security.password_hasher import PasswordHasher, Pbkdf2PasswordHasher
-from src.services.auth_service import AuthService
-from src.services.catalog_service import CatalogService
-from src.services.event_log_service import EventLogService
-from src.services.favorite_service import FavoriteService
-from src.services.material_service import MaterialService
-from src.services.search_service import SearchService
-from src.services.session_service import SessionService
+from src.services.auth import AuthService
+from src.services.catalog import CatalogService
+from src.services.event_log import EventLogService
+from src.services.favorite import FavoriteService
+from src.services.material import MaterialService
+from src.services.search import SearchService
+from src.services.session import SessionService
 from src.services.token_revocation import TokenRevocationObserver
 from src.services.transaction_hooks import TransactionHooks
-from src.services.user_management_service import UserManagementService
+from src.services.user_management import UserManagementService
 from src.storage.file_storage import LocalFileStorage
 
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -44,114 +54,117 @@ _UPLOAD_STORAGE_ROOT = _PROJECT_ROOT / "data" / "uploads"
 
 
 @dataclass
+class RepositorySet:
+    """Набор независимых репозиториев, созданных в корне приложения."""
+
+    users: UserRepository
+    disciplines: DisciplineRepository
+    topics: TopicRepository
+    materials: MaterialRepository
+    favorites: FavoriteRepository
+    events: EventRepository
+    password_reset_tokens: PasswordResetTokenRepository
+    auth_tokens: AuthTokenRepository
+    failed_logins: FailedLoginRepository
+    material_revisions: MaterialRevisionRepository
+
+
+@dataclass
 class ApplicationContext:
     """Объединяет все готовые к работе сервисы, от которых зависит интерфейс."""
 
-    auth_service: AuthService
-    user_management_service: UserManagementService
-    material_service: MaterialService
-    search_service: SearchService
-    favorite_service: FavoriteService
-    event_log_service: EventLogService
-    catalog_service: CatalogService
-    session_service: SessionService
+    auth: AuthService
+    user_management: UserManagementService
+    material: MaterialService
+    search: SearchService
+    favorite: FavoriteService
+    event_log: EventLogService
+    catalog: CatalogService
+    session: SessionService
 
 
 def build_application_context(
-    repository_factory: RepositoryFactory,
+    repositories: RepositorySet,
     email_sender: EmailSender | None = None,
     upload_root: Path | None = None,
     admin: AdminSettings | None = None,
     transaction_scope: Callable[[], AbstractContextManager[None]] | None = None,
     transaction_hooks: TransactionHooks | None = None,
 ) -> ApplicationContext:
-    """Создать репозитории и сервисы, затем добавить учётную запись администратора.
-
-    `repository_factory` обязателен: данные всегда лежат в PostgreSQL (в `main.py` передаётся
-    `SQLAlchemyRepositoryFactory`). `transaction_scope` — контекстный менеджер транзакции: каждая
-    операция сервиса выполняется внутри него, а фиксирует транзакцию владелец сессии, а не
-    репозиторий. Без него транзакцией управляет вызывающий код (так собираются тесты).
-    `transaction_hooks` — тот же владелец транзакции (`TransactionManager`) в роли «по исходу»:
-    письма и удаление файлов откладываются до фиксации, а копия файла убирается при откате.
-    Область транзакции и хуки задаются вместе: письмо, отправленное из открытой транзакции,
-    держало бы соединение с БД и могло уйти, хотя транзакция откатится.
-    `email_sender`, `upload_root` и `admin` можно подменить: без подмены письма выводятся в консоль,
-    файлы сохраняются в `data/uploads`, а данные администратора берутся из переменных окружения
-    или `.env` (см. `load_admin_settings`).
-
-    Применяемые паттерны: «Абстрактная фабрика» (семейство репозиториев), «Заместитель»
-    (транзакция на операцию сервиса), «Декоратор» (повтор и лог отправки писем), «Адаптер»
-    (SMTP), «Наблюдатель» (письмо о неудачных входах, отзыв токенов после смены пароля),
-    «Хранитель» (история правок в БД), «Фасад» (`SessionService`: вход по токену для REST API).
-    """
     if (transaction_scope is None) != (transaction_hooks is None):
         raise ValueError("transaction_scope и transaction_hooks задаются только вместе")
-    factory = repository_factory
-    user_repository = factory.create_user_repository()
-    discipline_repository = factory.create_discipline_repository()
-    topic_repository = factory.create_topic_repository()
-    material_repository = factory.create_material_repository()
-    favorite_repository = factory.create_favorite_repository()
-    event_repository = factory.create_event_repository()
+    user_repository = repositories.users
+    discipline_repository = repositories.disciplines
+    topic_repository = repositories.topics
+    material_repository = repositories.materials
+    favorite_repository = repositories.favorites
+    event_repository = repositories.events
 
     password_hasher = Pbkdf2PasswordHasher()
     file_storage = LocalFileStorage(upload_root or _UPLOAD_STORAGE_ROOT)
     mail = LoggingEmailSender(RetryingEmailSender(email_sender or _default_email_sender()))
-    event_log_service = EventLogService(event_repository)
-    event_log_service.subscribe(
+    event_log = EventLogService(event_repository)
+    event_log.subscribe(
         FailedLoginAlertObserver(
             user_repository,
-            factory.create_failed_login_repository(),
+            repositories.failed_logins,
             mail,
             transaction_hooks=transaction_hooks,
         )
     )
-    auth_token_repository = factory.create_auth_token_repository()
-    event_log_service.subscribe(TokenRevocationObserver(auth_token_repository))
-    auth_service = AuthService(
+    auth_token_repository = repositories.auth_tokens
+    event_log.subscribe(TokenRevocationObserver(auth_token_repository))
+    auth = AuthService(
         user_repository,
-        factory.create_password_reset_token_repository(),
+        repositories.password_reset_tokens,
         password_hasher,
-        event_log_service,
+        event_log,
         mail,
         transaction_hooks=transaction_hooks,
     )
-    user_management_service = UserManagementService(
-        user_repository, password_hasher, event_log_service, auth_token_repository
+    user_management = UserManagementService(
+        user_repository, password_hasher, event_log, auth_token_repository
     )
-    material_service = MaterialService(
+    material = MaterialService(
         material_repository,
         discipline_repository,
         topic_repository,
-        factory.create_material_revision_repository(),
-        event_log_service,
+        repositories.material_revisions,
+        event_log,
         file_storage,
         transaction_hooks=transaction_hooks,
     )
-    search_service = SearchService(material_repository, load_app_timezone())
-    favorite_service = FavoriteService(favorite_repository, material_repository, event_log_service)
-    catalog_service = CatalogService(discipline_repository, topic_repository, event_log_service)
-    session_service = SessionService(auth_service, user_repository, auth_token_repository)
+    search = SearchService(material_repository, load_app_timezone())
+    favorite = FavoriteService(favorite_repository, material_repository, event_log)
+    catalog = CatalogService(discipline_repository, topic_repository, event_log)
+    session = SessionService(auth, user_repository, auth_token_repository)
 
     with (transaction_scope or nullcontext)():
         _seed_admin(user_repository, password_hasher, admin or load_admin_settings())
 
-    def wrap[ServiceT](service: ServiceT) -> ServiceT:
-        """Подставить заместителя с транзакцией, если хранилище её требует."""
-        if transaction_scope is None:
-            return service
-        return TransactionalService(service, transaction_scope)  # type: ignore[return-value]
-
     return ApplicationContext(
-        auth_service=wrap(auth_service),
-        user_management_service=wrap(user_management_service),
-        material_service=wrap(material_service),
-        search_service=wrap(search_service),
-        favorite_service=wrap(favorite_service),
-        event_log_service=wrap(event_log_service),
-        catalog_service=wrap(catalog_service),
-        session_service=wrap(session_service),
+        auth=wrap_service(auth, transaction_scope),
+        user_management=wrap_service(user_management, transaction_scope),
+        material=wrap_service(material, transaction_scope),
+        search=wrap_service(search, transaction_scope),
+        favorite=wrap_service(favorite, transaction_scope),
+        event_log=wrap_service(event_log, transaction_scope),
+        catalog=wrap_service(catalog, transaction_scope),
+        session=wrap_service(session, transaction_scope),
     )
+
+
+ServiceT = TypeVar("ServiceT")
+
+
+def wrap_service(
+    service: ServiceT,
+    transaction_scope: Callable[[], AbstractContextManager[None]] | None,
+) -> ServiceT:
+    """Вернуть сервис или его транзакционный заместитель."""
+    if transaction_scope is None:
+        return service
+    return cast(ServiceT, TransactionalService(service, transaction_scope))
 
 
 def _default_email_sender() -> EmailSender:
@@ -188,15 +201,20 @@ def build_transactional_context(
     email_sender: EmailSender | None = None,
     upload_root: Path | None = None,
 ) -> ApplicationContext:
-    """Собрать приложение поверх PostgreSQL: сессия — единица работы (Unit of Work).
-
-    Единственное место, где `TransactionManager` соединяется с репозиториями и сервисами.
-    Им пользуются все точки входа (консоль, REST API, тесты), поэтому правила транзакций,
-    блокировок и отложенных писем у них одинаковые.
-    """
     transactions = TransactionManager(session_factory)
     return build_application_context(
-        repository_factory=SQLAlchemyRepositoryFactory(transactions.session),
+        repositories=RepositorySet(
+            users=SqlUserRepository(transactions.session),
+            disciplines=SqlDisciplineRepository(transactions.session),
+            topics=SqlTopicRepository(transactions.session),
+            materials=SqlMaterialRepository(transactions.session),
+            favorites=SqlFavoriteRepository(transactions.session),
+            events=SqlEventRepository(transactions.session),
+            password_reset_tokens=SqlPasswordResetTokenRepository(transactions.session),
+            auth_tokens=SqlAuthTokenRepository(transactions.session),
+            failed_logins=SqlFailedLoginRepository(transactions.session),
+            material_revisions=SqlMaterialRevisionRepository(transactions.session),
+        ),
         email_sender=email_sender,
         upload_root=upload_root,
         admin=admin,
