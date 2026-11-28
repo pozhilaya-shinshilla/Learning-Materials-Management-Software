@@ -21,7 +21,7 @@ from src.domain.exceptions import (
     UserNotBlockedError,
     UserNotFoundError,
 )
-from src.services.user_management_service import UserManagementService
+from src.services.user_management import UserManagementService
 from tests.fakes import make_user
 
 
