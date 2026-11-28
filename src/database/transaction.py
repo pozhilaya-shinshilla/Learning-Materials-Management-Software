@@ -101,6 +101,19 @@ class TransactionManager(TransactionHooks):
                 logger.exception("Не удалось выполнить действие по исходу транзакции")
 
 
+class _TransactionalCall:
+    """Вызываемый объект, выполняющий метод сервиса внутри транзакции."""
+
+    def __init__(self, method: Callable[..., Any], scope: Callable[[], Any]) -> None:
+        self._method = method
+        self._scope = scope
+        functools.update_wrapper(self, method)
+
+    def __call__(self, *args: Any, **kwargs: Any) -> Any:
+        with self._scope():
+            return self._method(*args, **kwargs)
+
+
 class TransactionalService[ServiceT]:
     """Заместитель (Proxy): каждый публичный метод сервиса выполняется в своей транзакции.
 
@@ -121,9 +134,6 @@ class TransactionalService[ServiceT]:
         if name.startswith("_") or not callable(attribute):
             return attribute
 
-        @functools.wraps(attribute)
-        def run_in_transaction(*args: Any, **kwargs: Any) -> Any:
-            with self._scope():
-                return attribute(*args, **kwargs)
+        return _TransactionalCall(attribute, self._scope)
 
         return run_in_transaction
