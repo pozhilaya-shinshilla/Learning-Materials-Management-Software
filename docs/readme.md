@@ -48,8 +48,8 @@
     │   ├── migrations.py  # конфигурация Alembic и проверка актуальности схемы
     │   └── health.py      # проверки при старте (локаль БД, миграции)
     ├── domain/            # сущности, enum'ы, исключения, валидация/разбор ввода — не зависят ни от чего
-    ├── repositories/      # interfaces.py (для сервисов), abstract.py + sqlalchemy.py (методичка),
-    │                      # domain_adapters.py (мост к сервисам), factory.py
+    ├── repositories/      # interfaces/ (для сервисов), sqlalchemy/ (ORM),
+    │                      # domain_adapters/ (мост к сервисам)
     ├── security/          # хеширование паролей (интерфейс + PBKDF2)
     ├── notifications/     # отправка писем (интерфейс + имитация через консоль)
     ├── services/          # бизнес-логика (auth, materials, search, favorites, users, log)
