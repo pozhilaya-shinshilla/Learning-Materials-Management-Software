@@ -10,7 +10,7 @@ from src.domain.exceptions import (
     FavoriteNotFoundError,
     MaterialNotFoundError,
 )
-from src.services.favorite_service import FavoriteService
+from src.services.favorite import FavoriteService
 from tests.fakes import make_material
 
 pytestmark = pytest.mark.usefixtures("reference_data")
