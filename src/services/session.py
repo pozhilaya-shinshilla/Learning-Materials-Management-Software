@@ -24,7 +24,7 @@ from src.configs.config import AUTH_TOKEN_TTL_HOURS
 from src.domain.exceptions import AccountBlockedError, AccountDeletedError, InvalidTokenError
 from src.domain.models import AuthToken, User
 from src.repositories.interfaces import AuthTokenRepository, UserRepository
-from src.services.auth_service import AuthService
+from src.services.auth import AuthService
 
 
 @dataclass(frozen=True)
@@ -41,20 +41,20 @@ class SessionService:
 
     def __init__(
         self,
-        auth_service: AuthService,
+        auth: AuthService,
         user_repository: UserRepository,
         token_repository: AuthTokenRepository,
         token_ttl: timedelta = timedelta(hours=AUTH_TOKEN_TTL_HOURS),
     ) -> None:
         """Принять сервис аутентификации, хранилища пользователей и токенов, срок жизни токена."""
-        self._auth_service = auth_service
+        self._auth = auth
         self._user_repository = user_repository
         self._token_repository = token_repository
         self._token_ttl = token_ttl
 
     def open_session(self, login: str, plain_password: str) -> OpenedSession:
         """Проверить логин и пароль, выдать токен и записать вход в журнал."""
-        user = self._auth_service.login(login, plain_password)
+        user = self._auth.login(login, plain_password)
         now = datetime.now(UTC)
         self._token_repository.delete_expired(now)
         token = secrets.token_urlsafe(32)
@@ -86,7 +86,7 @@ class SessionService:
         """Отозвать токен и записать выход в журнал."""
         user = self.authenticate(token)
         self._token_repository.delete_by_hash(self._hash(token))
-        self._auth_service.logout(user)
+        self._auth.logout(user)
 
     @staticmethod
     def _hash(token: str) -> str:
