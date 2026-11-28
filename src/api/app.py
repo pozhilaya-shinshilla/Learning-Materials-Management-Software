@@ -42,22 +42,29 @@ OPENAPI_TAGS = [
 ]
 
 
-def create_app(context: ApplicationContext | None = None) -> FastAPI:
-    """Создать приложение; без `context` сервисы собираются при старте из окружения."""
-
-    @asynccontextmanager
-    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        if context is not None:
-            yield
-            return
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    """Подготовить сервисы при старте сервера и освободить ресурсы при остановке."""
+    owns_context = not hasattr(app.state, "context")
+    if owns_context:
         try:
             app.state.context = build_runtime_context()
         except (DomainError, SQLAlchemyError) as error:
             raise RuntimeError(f"Не удалось запустить приложение: {error}") from error
-        try:
-            yield
-        finally:
+    try:
+        yield
+    finally:
+        if owns_context:
             shutdown_runtime()
+
+
+def health() -> MessageResponse:
+    """Вернуть `ok`, если сервер запущен."""
+    return MessageResponse(detail="ok")
+
+
+def create_app(context: ApplicationContext | None = None) -> FastAPI:
+    """Создать приложение; без `context` сервисы собираются при старте из окружения."""
 
     app = FastAPI(
         title="Учебные материалы: REST API",
@@ -73,14 +80,9 @@ def create_app(context: ApplicationContext | None = None) -> FastAPI:
     for router in ALL_ROUTERS:
         app.include_router(router)
 
-    @app.get(
-        "/api/health",
-        response_model=MessageResponse,
-        tags=["Служебное"],
-        summary="Проверка работоспособности",
+    app.add_api_route(
+        "/api/health", health, methods=["GET"], response_model=MessageResponse,
+        tags=["Служебное"], summary="Проверка работоспособности",
     )
-    def health() -> MessageResponse:
-        """Вернуть `ok`, если сервер запущен."""
-        return MessageResponse(detail="ok")
-
     return app
+
