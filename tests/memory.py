@@ -1,8 +1,8 @@
 """Хранилище в памяти: семейство репозиториев без базы данных для юнит- и API-тестов.
 
-Класс `InMemoryRepositoryFactory` реализует тот же интерфейс `RepositoryFactory`, что и
-PostgreSQL-вариант, поэтому сервисы, консоль и REST API собираются на нём без единой правки
-(`build_application_context(InMemoryRepositoryFactory())`). Все репозитории семейства делят
+Класс `InMemoryRepositories` содержит конкретные тестовые репозитории, поэтому сервисы
+собираются на нём без обращения к PostgreSQL
+(`build_application_context(InMemoryRepositories())`). Все репозитории семейства делят
 одно `Store`, как репозитории PostgreSQL делят сессию.
 
 Что воспроизведено из поведения БД, на которое опираются сервисы и тесты: автоматические id,
@@ -47,7 +47,7 @@ from src.domain.models import (
 )
 from src.domain.search import MaterialSearchQuery
 from src.repositories import interfaces
-from src.repositories.factory import RepositoryFactory
+from src.bootstrap import RepositorySet
 
 _WORD = re.compile(r"[0-9a-zа-яё]+")
 
@@ -413,41 +413,23 @@ class InMemoryMaterialRevisionRepository(_Repository, interfaces.MaterialRevisio
         return bool(self._s.revisions.get(material_id))
 
 
-class InMemoryRepositoryFactory(RepositoryFactory):
-    """Семейство репозиториев в памяти; все они работают с одним `Store`."""
+class InMemoryRepositories(RepositorySet):
+    """Независимые репозитории в памяти для тестов; все используют один Store."""
 
     def __init__(self, store: Store | None = None) -> None:
         self.store = store or Store()
-
-    def create_user_repository(self) -> interfaces.UserRepository:
-        return InMemoryUserRepository(self.store)
-
-    def create_discipline_repository(self) -> interfaces.DisciplineRepository:
-        return InMemoryDisciplineRepository(self.store)
-
-    def create_topic_repository(self) -> interfaces.TopicRepository:
-        return InMemoryTopicRepository(self.store)
-
-    def create_material_repository(self) -> interfaces.MaterialRepository:
-        return InMemoryMaterialRepository(self.store)
-
-    def create_favorite_repository(self) -> interfaces.FavoriteRepository:
-        return InMemoryFavoriteRepository(self.store)
-
-    def create_event_repository(self) -> interfaces.EventRepository:
-        return InMemoryEventRepository(self.store)
-
-    def create_password_reset_token_repository(self) -> interfaces.PasswordResetTokenRepository:
-        return InMemoryPasswordResetTokenRepository(self.store)
-
-    def create_auth_token_repository(self) -> interfaces.AuthTokenRepository:
-        return InMemoryAuthTokenRepository(self.store)
-
-    def create_failed_login_repository(self) -> interfaces.FailedLoginRepository:
-        return InMemoryFailedLoginRepository(self.store)
-
-    def create_material_revision_repository(self) -> interfaces.MaterialRevisionRepository:
-        return InMemoryMaterialRevisionRepository(self.store)
+        super().__init__(
+            users=InMemoryUserRepository(self.store),
+            disciplines=InMemoryDisciplineRepository(self.store),
+            topics=InMemoryTopicRepository(self.store),
+            materials=InMemoryMaterialRepository(self.store),
+            favorites=InMemoryFavoriteRepository(self.store),
+            events=InMemoryEventRepository(self.store),
+            password_reset_tokens=InMemoryPasswordResetTokenRepository(self.store),
+            auth_tokens=InMemoryAuthTokenRepository(self.store),
+            failed_logins=InMemoryFailedLoginRepository(self.store),
+            material_revisions=InMemoryMaterialRevisionRepository(self.store),
+        )
 
 
-__all__ = ["InMemoryRepositoryFactory", "Store"]
+__all__ = ["InMemoryRepositories", "Store"]
