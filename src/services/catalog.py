@@ -14,7 +14,7 @@ from src.domain.exceptions import (
 from src.domain.models import Discipline, Topic, User
 from src.domain.validation import require_text
 from src.repositories.interfaces import DisciplineRepository, TopicRepository
-from src.services.event_log_service import EventLogService
+from src.services.event_log import EventLogService
 
 _CATALOG_MANAGER_ROLES = frozenset({Role.TEACHER, Role.ADMIN})
 
@@ -30,12 +30,12 @@ class CatalogService:
         self,
         discipline_repository: DisciplineRepository,
         topic_repository: TopicRepository,
-        event_log_service: EventLogService,
+        event_log: EventLogService,
     ) -> None:
         """Принять хранилища дисциплин и тем и сервис журнала событий."""
         self._discipline_repository = discipline_repository
         self._topic_repository = topic_repository
-        self._event_log_service = event_log_service
+        self._event_log = event_log
 
     def list_disciplines(self) -> list[Discipline]:
         """Вернуть все дисциплины каталога."""
@@ -133,7 +133,7 @@ class CatalogService:
         self._require_catalog_manager(requesting_user)
         cleaned = self.ensure_discipline_name_free(name)
         created = self._discipline_repository.add(Discipline(id=0, name=cleaned))
-        self._event_log_service.record(
+        self._event_log.record(
             requesting_user.id, EventType.DISCIPLINE_CREATED, created.name
         )
         return created
@@ -145,7 +145,7 @@ class CatalogService:
             raise UnknownDisciplineError()
         cleaned = self.ensure_topic_name_free(discipline_id, name)
         created = self._topic_repository.add(Topic(id=0, name=cleaned, discipline_id=discipline_id))
-        self._event_log_service.record(requesting_user.id, EventType.TOPIC_CREATED, created.name)
+        self._event_log.record(requesting_user.id, EventType.TOPIC_CREATED, created.name)
         return created
 
     def rename_discipline(
@@ -159,7 +159,7 @@ class CatalogService:
         old_name = discipline.name
         discipline.name = self.validate_discipline_rename(discipline, new_name)
         self._discipline_repository.update(discipline)
-        self._event_log_service.record(
+        self._event_log.record(
             requesting_user.id,
             EventType.DISCIPLINE_RENAMED,
             f"{old_name} -> {discipline.name}",
@@ -175,7 +175,7 @@ class CatalogService:
         old_name = topic.name
         topic.name = self.validate_topic_rename(topic, new_name)
         self._topic_repository.update(topic)
-        self._event_log_service.record(
+        self._event_log.record(
             requesting_user.id, EventType.TOPIC_RENAMED, f"{old_name} -> {topic.name}"
         )
         return topic
@@ -187,7 +187,7 @@ class CatalogService:
         if discipline is None:
             raise UnknownDisciplineError()
         self._discipline_repository.delete(discipline_id)
-        self._event_log_service.record(
+        self._event_log.record(
             requesting_user.id, EventType.DISCIPLINE_DELETED, discipline.name
         )
 
@@ -198,7 +198,7 @@ class CatalogService:
         if topic is None:
             raise UnknownTopicError()
         self._topic_repository.delete(topic_id)
-        self._event_log_service.record(requesting_user.id, EventType.TOPIC_DELETED, topic.name)
+        self._event_log.record(requesting_user.id, EventType.TOPIC_DELETED, topic.name)
 
     def _require_catalog_manager(self, user: User) -> None:
         """Пропустить только преподавателя или администратора."""
