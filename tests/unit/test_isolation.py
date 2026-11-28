@@ -21,9 +21,9 @@ def test_sqlalchemy_engine_cannot_reach_the_database_either():
 
 
 @pytest.mark.parametrize("round_number", [1, 2, 3])
-def test_every_test_gets_an_empty_store(repository_factory, round_number):
+def test_every_test_gets_an_empty_store(repositories, round_number):
     """Хранилище создаётся заново для каждого теста: прошлые записи не видны, порядок не важен."""
-    disciplines = repository_factory.create_discipline_repository()
+    disciplines = repositories.disciplines
     assert disciplines.list_all() == []
     disciplines.add(Discipline(0, f"Дисциплина {round_number}"))
     assert [d.id for d in disciplines.list_all()] == [1]
