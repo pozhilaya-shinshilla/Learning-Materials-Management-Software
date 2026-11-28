@@ -6,7 +6,6 @@ from collections.abc import Iterable
 from datetime import UTC, datetime
 from pathlib import Path
 
-from src.cli.console_io import ConsoleIO
 from src.domain.enums import AccountStatus, EventType, FileType, Role
 from src.domain.models import Event, Material, User
 from src.notifications.email_sender import EmailSender
@@ -159,3 +158,4 @@ def make_event(
 ) -> Event:
     """Создать событие журнала."""
     return Event(id=1, user_id=user_id, event_type=event_type, target=target)
+
