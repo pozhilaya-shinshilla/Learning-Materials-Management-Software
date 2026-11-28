@@ -18,7 +18,7 @@ from src.domain.models import User
 from src.domain.validation import validate_email, validate_login, validate_password
 from src.repositories.interfaces import AuthTokenRepository, UserRepository
 from src.security.password_hasher import PasswordHasher
-from src.services.event_log_service import EventLogService
+from src.services.event_log import EventLogService
 
 
 class UserManagementService:
@@ -28,7 +28,7 @@ class UserManagementService:
         self,
         user_repository: UserRepository,
         password_hasher: PasswordHasher,
-        event_log_service: EventLogService,
+        event_log: EventLogService,
         token_repository: AuthTokenRepository | None = None,
     ) -> None:
         """Принять хранилище пользователей, хешер паролей, сервис журнала и хранилище токенов.
@@ -38,7 +38,7 @@ class UserManagementService:
         """
         self._user_repository = user_repository
         self._password_hasher = password_hasher
-        self._event_log_service = event_log_service
+        self._event_log = event_log
         self._token_repository = token_repository
 
     def list_users(self, requesting_user: User) -> list[User]:
@@ -77,7 +77,7 @@ class UserManagementService:
             role=role,
         )
         created = self._user_repository.add(user)
-        self._event_log_service.record(
+        self._event_log.record(
             requesting_user.id, EventType.USER_ACCOUNT_CHANGED, f"created:{login}"
         )
         return created
@@ -106,7 +106,7 @@ class UserManagementService:
         self._user_repository.update(target)
         if self._token_repository is not None:
             self._token_repository.delete_by_user(target.id)
-        self._event_log_service.record(
+        self._event_log.record(
             requesting_user.id, EventType.USER_ROLE_CHANGED, target.login
         )
         return target
@@ -124,7 +124,7 @@ class UserManagementService:
         target.status = AccountStatus.BLOCKED if blocked else AccountStatus.ACTIVE
         self._user_repository.update(target)
         event_type = EventType.USER_BLOCKED if blocked else EventType.USER_UNBLOCKED
-        self._event_log_service.record(requesting_user.id, event_type, target.login)
+        self._event_log.record(requesting_user.id, event_type, target.login)
         return target
 
     def update_user(
@@ -174,7 +174,7 @@ class UserManagementService:
         if target.id not in locked:
             raise UserNotFoundError(user_id=target.id)
         self._user_repository.delete(target.id)
-        self._event_log_service.record(
+        self._event_log.record(
             requesting_user.id, EventType.USER_ACCOUNT_CHANGED, f"deleted:{target.login}"
         )
 
