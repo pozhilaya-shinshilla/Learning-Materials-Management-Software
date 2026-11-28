@@ -22,7 +22,7 @@ from src.domain.validation import (
 from src.notifications.email_sender import EmailSender
 from src.repositories.interfaces import PasswordResetTokenRepository, UserRepository
 from src.security.password_hasher import PasswordHasher
-from src.services.event_log_service import EventLogService
+from src.services.event_log import EventLogService
 from src.services.transaction_hooks import ImmediateHooks, TransactionHooks
 
 
@@ -38,7 +38,7 @@ class AuthService:
         user_repository: UserRepository,
         reset_token_repository: PasswordResetTokenRepository,
         password_hasher: PasswordHasher,
-        event_log_service: EventLogService,
+        event_log: EventLogService,
         email_sender: EmailSender,
         reset_token_ttl: timedelta = timedelta(minutes=RESET_TOKEN_TTL_MINUTES),
         transaction_hooks: TransactionHooks | None = None,
@@ -51,7 +51,7 @@ class AuthService:
         self._user_repository = user_repository
         self._reset_token_repository = reset_token_repository
         self._password_hasher = password_hasher
-        self._event_log_service = event_log_service
+        self._event_log = event_log
         self._email_sender = email_sender
         self._reset_token_ttl = reset_token_ttl
         self._hooks = transaction_hooks or ImmediateHooks()
@@ -62,12 +62,12 @@ class AuthService:
         login = login.strip()
         user = self._user_repository.get_by_login(login)
         if user is None or not self._password_hasher.verify(plain_password, user.password_hash):
-            self._event_log_service.record(None, EventType.USER_LOGIN_FAILED, login)
+            self._event_log.record(None, EventType.USER_LOGIN_FAILED, login)
             raise AuthenticationError()
         if user.status is AccountStatus.BLOCKED:
-            self._event_log_service.record(user.id, EventType.USER_LOGIN_FAILED, login)
+            self._event_log.record(user.id, EventType.USER_LOGIN_FAILED, login)
             raise AccountBlockedError()
-        self._event_log_service.record(user.id, EventType.USER_LOGGED_IN, user.login)
+        self._event_log.record(user.id, EventType.USER_LOGGED_IN, user.login)
         return user
 
     def ensure_session_active(self, user: User) -> User:
@@ -90,7 +90,7 @@ class AuthService:
 
     def logout(self, user: User) -> None:
         """Записать в журнал, что пользователь завершил сеанс."""
-        self._event_log_service.record(user.id, EventType.USER_LOGGED_OUT, user.login)
+        self._event_log.record(user.id, EventType.USER_LOGGED_OUT, user.login)
 
     def request_password_reset(self, email: str) -> None:
         """Отправить на email код восстановления пароля.
@@ -130,7 +130,7 @@ class AuthService:
         self._hooks.on_commit(
             lambda: self._email_sender.send(user.email, "Восстановление пароля", message)
         )
-        self._event_log_service.record(user.id, EventType.PASSWORD_RESET_REQUESTED, user.login)
+        self._event_log.record(user.id, EventType.PASSWORD_RESET_REQUESTED, user.login)
 
     def check_reset_token(self, token: str) -> User:
         """Вернуть владельца кода или выбросить InvalidResetTokenError."""
@@ -163,9 +163,10 @@ class AuthService:
             raise InvalidResetTokenError()
         user.password_hash = self._password_hasher.hash(new_plain_password)
         self._user_repository.update(user)
-        self._event_log_service.record(user.id, EventType.PASSWORD_RESET, user.login)
+        self._event_log.record(user.id, EventType.PASSWORD_RESET, user.login)
 
     @staticmethod
     def _hash_token(token: str) -> str:
         """Хранить коды только в виде хеша, как и пароли."""
         return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
