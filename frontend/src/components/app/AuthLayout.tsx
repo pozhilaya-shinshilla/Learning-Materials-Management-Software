@@ -8,7 +8,7 @@ import { useTheme } from '@/hooks/useTheme'
 export function AuthLayout({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
   const { dark, setChoice } = useTheme()
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center gap-6 px-4 py-8">
+    <div className="auth-screen relative flex min-h-screen flex-col items-center justify-center gap-6 px-4 py-8">
       <div className="absolute right-2 top-2">
         <Button
           variant="ghost"
@@ -21,14 +21,14 @@ export function AuthLayout({ title, description, children }: { title: string; de
       </div>
       <div className="flex items-center gap-3">
         {/* Место под логотип вуза: замените на <img src="/logo.svg" alt="">. */}
-        <span aria-hidden="true" className="flex size-12 items-center justify-center rounded-md border border-dashed border-input text-primary">
+        <span aria-hidden="true" className="flex size-12 items-center justify-center rounded-xl bg-primary text-primary-foreground">
           <BookOpen className="size-6" />
         </span>
         <div className="leading-tight">
           <p className="font-serif text-xl font-semibold">Учебные материалы</p>
         </div>
       </div>
-      <Card className="w-full max-w-md p-5 sm:p-6">
+      <Card className="w-full max-w-md rounded-2xl p-6 shadow-md sm:p-8">
         <main className="flex flex-col gap-5">
           <div>
             <h1 className="text-2xl">{title}</h1>
