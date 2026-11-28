@@ -1,6 +1,6 @@
 """Общие фикстуры.
 
-По умолчанию тесты не трогают базу данных: `repository_factory` — это хранилище в памяти
+По умолчанию тесты не трогают базу данных: `repositories` — это хранилище в памяти
 (`tests/memory.py`), у каждого теста своё и пустое, поэтому порядок запуска ничего не меняет.
 Всё, что зависит от SQL (ограничения, миграции, транзакции, гонки, морфология поиска), лежит в
 `tests/integration/db` и помечено `db`: любой тест, которому нужна настоящая БД, получает метку
@@ -37,15 +37,21 @@ from src.database.migrations import make_alembic_config
 from src.database.session import create_db_engine, create_session_factory
 from src.domain.enums import FileType, Role
 from src.domain.models import Material, Topic, User
-from src.repositories.factory import SQLAlchemyRepositoryFactory
-from src.services.event_log_service import EventLogService
+from src.bootstrap import RepositorySet
+from src.repositories.domain_adapters import (
+    SqlAuthTokenRepository, SqlDisciplineRepository, SqlEventRepository,
+    SqlFailedLoginRepository, SqlFavoriteRepository, SqlMaterialRepository,
+    SqlMaterialRevisionRepository, SqlPasswordResetTokenRepository, SqlTopicRepository,
+    SqlUserRepository,
+)
+from src.services.event_log import EventLogService
 from tests.fakes import (
     FakeFileStorage,
     PlainPasswordHasher,
     RecordingEmailSender,
     make_user,
 )
-from tests.memory import InMemoryRepositoryFactory
+from tests.memory import InMemoryRepositories
 
 
 @pytest.fixture(scope="session")
@@ -102,21 +108,31 @@ def db_session(session_factory: sessionmaker[Session]) -> Iterator[Session]:
 
 
 @pytest.fixture
-def db_repository_factory(db_session: Session) -> SQLAlchemyRepositoryFactory:
+def db_repositories(db_session: Session) -> RepositorySet:
     """Семейство репозиториев PostgreSQL на сессии теста (только для тестов с меткой `db`)."""
-    return SQLAlchemyRepositoryFactory(db_session)
+    repositories = RepositorySet(
+        users=SqlUserRepository(db_session), disciplines=SqlDisciplineRepository(db_session),
+        topics=SqlTopicRepository(db_session), materials=SqlMaterialRepository(db_session),
+        favorites=SqlFavoriteRepository(db_session), events=SqlEventRepository(db_session),
+        password_reset_tokens=SqlPasswordResetTokenRepository(db_session),
+        auth_tokens=SqlAuthTokenRepository(db_session),
+        failed_logins=SqlFailedLoginRepository(db_session),
+        material_revisions=SqlMaterialRevisionRepository(db_session),
+    )
+    repositories._session = db_session
+    return repositories
 
 
 @pytest.fixture
-def repository_factory(request: pytest.FixtureRequest):
+def repositories(request: pytest.FixtureRequest):
     """Семейство репозиториев: в памяти (чистое для каждого теста, без базы данных).
 
     Тест, которому нужна настоящая PostgreSQL (например, морфология поиска), помечается
     `@pytest.mark.db`: тогда те же фикстуры получат репозитории на тестовой БД.
     """
     if request.node.get_closest_marker("db") is not None:
-        return request.getfixturevalue("db_repository_factory")
-    return InMemoryRepositoryFactory()
+        return request.getfixturevalue("db_repositories")
+    return InMemoryRepositories()
 
 
 class FrozenClock:
@@ -129,7 +145,7 @@ class FrozenClock:
         self.current += timedelta(**delta)
 
 
-_CLOCK_MODULES = ("src.services.session_service", "src.services.auth_service")
+_CLOCK_MODULES = ("src.services.session", "src.services.auth")
 
 
 @pytest.fixture
@@ -191,53 +207,53 @@ def file_storage() -> FakeFileStorage:
 
 
 @pytest.fixture
-def user_repo(repository_factory):
-    return repository_factory.create_user_repository()
+def user_repo(repositories):
+    return repositories.users
 
 
 @pytest.fixture
-def discipline_repo(repository_factory):
-    return repository_factory.create_discipline_repository()
+def discipline_repo(repositories):
+    return repositories.disciplines
 
 
 @pytest.fixture
-def topic_repo(repository_factory):
-    return repository_factory.create_topic_repository()
+def topic_repo(repositories):
+    return repositories.topics
 
 
 @pytest.fixture
-def material_repo(repository_factory):
-    return repository_factory.create_material_repository()
+def material_repo(repositories):
+    return repositories.materials
 
 
 @pytest.fixture
-def favorite_repo(repository_factory):
-    return repository_factory.create_favorite_repository()
+def favorite_repo(repositories):
+    return repositories.favorites
 
 
 @pytest.fixture
-def reset_token_repo(repository_factory):
-    return repository_factory.create_password_reset_token_repository()
+def reset_token_repo(repositories):
+    return repositories.password_reset_tokens
 
 
 @pytest.fixture
-def auth_token_repo(repository_factory):
-    return repository_factory.create_auth_token_repository()
+def auth_token_repo(repositories):
+    return repositories.auth_tokens
 
 
 @pytest.fixture
-def failed_login_repo(repository_factory):
-    return repository_factory.create_failed_login_repository()
+def failed_login_repo(repositories):
+    return repositories.failed_logins
 
 
 @pytest.fixture
-def revision_repo(repository_factory):
-    return repository_factory.create_material_revision_repository()
+def revision_repo(repositories):
+    return repositories.material_revisions
 
 
 @pytest.fixture
-def event_repo(repository_factory):
-    return repository_factory.create_event_repository()
+def event_repo(repositories):
+    return repositories.events
 
 
 @pytest.fixture
@@ -298,7 +314,7 @@ def seeded(user_repo, discipline_repo, topic_repo) -> SimpleNamespace:
 
 
 @pytest.fixture
-def reference_data(repository_factory, user_repo, discipline_repo, topic_repo) -> None:
+def reference_data(repositories, user_repo, discipline_repo, topic_repo) -> None:
     """Опорные строки, на которые ссылаются «типовые» тестовые объекты из `tests/fakes.py`.
 
     В PostgreSQL внешние ключи настоящие, поэтому `make_material()` (автор 1, дисциплина 1,
@@ -313,10 +329,10 @@ def reference_data(repository_factory, user_repo, discipline_repo, topic_repo) -
         discipline_repo.add(Discipline(discipline_id, f"Дисциплина {discipline_id}"))
     for topic_id, discipline_id in ((1, 1), (2, 2), (3, 3), (5, 2), (6, 2), (7, 3)):
         topic_repo.add(Topic(topic_id, f"Тема {topic_id}", discipline_id))
-    if isinstance(repository_factory, SQLAlchemyRepositoryFactory):
+    if hasattr(repositories, "_session"):
         # Явная вставка `id` не двигает счётчик identity: без этого следующая строка с
         # автоматическим id получила бы занятый номер.
-        session = repository_factory._session
+        session = repositories._session
         for table in ("users", "disciplines", "topics"):
             session.execute(
                 text(
@@ -326,7 +342,7 @@ def reference_data(repository_factory, user_repo, discipline_repo, topic_repo) -
             )
 
 
-_DB_FIXTURES = {"db_engine", "clean_db", "session_factory", "db_session", "db_repository_factory"}
+_DB_FIXTURES = {"db_engine", "clean_db", "session_factory", "db_session", "db_repositories"}
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
