@@ -226,3 +226,4 @@ def downgrade() -> None:
 
     for enum_name in ENUM_TYPES:
         op.execute(f"DROP TYPE {enum_name}")
+
