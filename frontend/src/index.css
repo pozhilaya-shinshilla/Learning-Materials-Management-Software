@@ -132,3 +132,16 @@
     transform: translateX(0);
   }
 }
+
+/* Library workspace presentation. Semantic tokens remain the source of theme colors. */
+.catalog-hero {
+  background: linear-gradient(115deg, #183b61, #245c76);
+  color: #fff;
+}
+.catalog-hero p { color: #e1edf7; }
+.auth-screen {
+  background: radial-gradient(ellipse at top, var(--accent), transparent 65%), var(--background);
+}
+@layer base {
+  h1, h2, h3 { font-family: var(--typography-font-sans); letter-spacing: -0.025em; }
+}
