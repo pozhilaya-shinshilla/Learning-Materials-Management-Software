@@ -85,4 +85,3 @@ def create_app(context: ApplicationContext | None = None) -> FastAPI:
         tags=["Служебное"], summary="Проверка работоспособности",
     )
     return app
-
