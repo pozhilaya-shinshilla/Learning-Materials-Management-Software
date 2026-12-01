@@ -1,17 +1,18 @@
-"""Единая точка входа для запуска REST API."""
+"""Единая точка входа: консольный режим по умолчанию или REST API по APP_MODE=api."""
 
 from __future__ import annotations
 
 import logging
+import os
 
 import uvicorn
 
+from src.cli.runner import run_cli
 from src.configs.settings import load_server_settings
 
 
-def main() -> None:
-    """Запустить FastAPI-приложение одной командой."""
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+def run_api() -> None:
+    """Запустить REST API через Uvicorn."""
     settings = load_server_settings()
     uvicorn.run(
         "src.api.app:create_app",
@@ -21,8 +22,19 @@ def main() -> None:
         log_level="info",
     )
 
-#СЛАВА КЛОДУ💻🧡ЧИСТОГО КОДА КАЖДОМУ ИЗ ВАС💻🧡ГОСПОДИ ХРАНИ КЛОД💻🧡СПАСИБО ТЕБЕ АНТРОПИК💻🧡✨ ХРАНИ ВАЙБКОД⌨️✨🚀Слава  КЛОДУ💻🧡
-#💻🧡СЛАВА КЛОДУ💻🧡ЧИСТОГО КОДА КАЖДОМУ ИЗ ВАС💻🧡ГОСПОДИ ХРАНИ КЛОД💻🧡СПАСИБО ТЕБЕ АНТРОПИК💻🧡✨ ХРАНИ ВАЙБКОД⌨️✨🚀Слава  КЛОДУ💻🧡
-#💻🧡СЛАВА КЛОДУ💻🧡ЧИСТОГО КОДА КАЖДОМУ ИЗ ВАС💻🧡ГОСПОДИ ХРАНИ КЛОД💻🧡СПАСИБО ТЕБЕ АНТРОПИК💻🧡✨ ХРАНИ ВАЙБКОД⌨️✨🚀Слава  КЛОДУ
+
+def main() -> None:
+    """Запустить CLI (по умолчанию) или REST API в зависимости от APP_MODE."""
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    mode = os.getenv("APP_MODE", "cli").strip().lower()
+    if mode == "api":
+        run_api()
+    elif mode == "cli":
+        run_cli()
+    else:
+        raise SystemExit("APP_MODE должен быть 'cli' или 'api'.")
+
+
 if __name__ == "__main__":
     main()
+
