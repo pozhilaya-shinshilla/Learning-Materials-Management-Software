@@ -10,21 +10,21 @@ from src.domain.enums import Role
 
 
 @pytest.fixture
-def repository_factory(db_repository_factory):
+def repositories(db_repositories):
     """В тестах каталога `db` репозитории настоящие: PostgreSQL."""
-    return db_repository_factory
+    return db_repositories
 
 
 @pytest.fixture
-def repos(repository_factory) -> SimpleNamespace:
+def repos(repositories) -> SimpleNamespace:
     """Набор из шести репозиториев PostgreSQL на одной сессии теста."""
     return SimpleNamespace(
-        users=repository_factory.create_user_repository(),
-        disciplines=repository_factory.create_discipline_repository(),
-        topics=repository_factory.create_topic_repository(),
-        materials=repository_factory.create_material_repository(),
-        favorites=repository_factory.create_favorite_repository(),
-        events=repository_factory.create_event_repository(),
+        users=repositories.users,
+        disciplines=repositories.disciplines,
+        topics=repositories.topics,
+        materials=repositories.materials,
+        favorites=repositories.favorites,
+        events=repositories.events,
     )
 
 
@@ -36,14 +36,32 @@ def build_app(session_factory, tmp_path):
     from src.bootstrap import build_application_context
     from src.configs.settings import AdminSettings
     from src.database.transaction import TransactionManager
-    from src.repositories.factory import SQLAlchemyRepositoryFactory
+    from src.bootstrap import RepositorySet
+    from src.repositories.domain_adapters import (
+        SqlAuthTokenRepository, SqlDisciplineRepository, SqlEventRepository,
+        SqlFailedLoginRepository, SqlFavoriteRepository, SqlMaterialRepository,
+        SqlMaterialRevisionRepository, SqlPasswordResetTokenRepository, SqlTopicRepository,
+        SqlUserRepository,
+    )
     from tests.fakes import RecordingEmailSender
 
     def build():
         transactions = TransactionManager(session_factory)
         sender = RecordingEmailSender()
+        repositories = RepositorySet(
+            users=SqlUserRepository(transactions.session),
+            disciplines=SqlDisciplineRepository(transactions.session),
+            topics=SqlTopicRepository(transactions.session),
+            materials=SqlMaterialRepository(transactions.session),
+            favorites=SqlFavoriteRepository(transactions.session),
+            events=SqlEventRepository(transactions.session),
+            password_reset_tokens=SqlPasswordResetTokenRepository(transactions.session),
+            auth_tokens=SqlAuthTokenRepository(transactions.session),
+            failed_logins=SqlFailedLoginRepository(transactions.session),
+            material_revisions=SqlMaterialRevisionRepository(transactions.session),
+        )
         context = build_application_context(
-            SQLAlchemyRepositoryFactory(transactions.session),
+            repositories,
             email_sender=sender,
             upload_root=tmp_path / "uploads",
             admin=AdminSettings("admin", "admin@example.org", "Admin12345!"),
@@ -60,21 +78,21 @@ def apps(build_app):
     """Два независимых «процесса» с администратором, вошедшим в каждом."""
     first, second = build_app(), build_app()
     for app in (first, second):
-        app.admin = app.context.auth_service.login("admin", "Admin12345!")
+        app.admin = app.context.auth.login("admin", "Admin12345!")
     return first, second
 
 
 @pytest.fixture
 def bob(apps):
     first, _ = apps
-    return first.context.user_management_service.create_user(
+    return first.context.user_management.create_user(
         first.admin, "bob", "bob@example.org", "Password123!", Role.STUDENT
     )
 
 
 def make_catalog(app):
     """Дисциплина и тема для материалов."""
-    catalog = app.context.catalog_service
+    catalog = app.context.catalog
     discipline = catalog.create_discipline(app.admin, "Математика")
     return discipline, catalog.create_topic(app.admin, "Алгебра", discipline.id)
 
@@ -84,7 +102,7 @@ def make_material(app, tmp_path, title: str, author=None):
     discipline, topic = make_catalog(app)
     source = tmp_path / "lecture.pdf"
     source.write_bytes(b"12345")
-    return app.context.material_service.create_material(
+    return app.context.material.create_material(
         author or app.admin, title, "описание", discipline.id, topic.id, source
     )
 
