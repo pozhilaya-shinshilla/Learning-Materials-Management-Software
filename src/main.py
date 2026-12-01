@@ -1,3 +1,5 @@
+"""Единая точка входа для запуска REST API."""
+
 from __future__ import annotations
 
 import logging
