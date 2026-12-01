@@ -38,3 +38,33 @@ def test_compose_runs_app_after_a_healthy_database():
     assert "@db:5432" in compose  # внутри сети compose база доступна по имени сервиса
     assert "lms_uploads:/app/data" in compose  # загрузки переживают пересоздание контейнера
     assert "restart: unless-stopped" in compose
+
+
+def test_every_server_setting_is_documented_in_env_example():
+    example = read(".env.example")
+    for name in ("APP_HOST", "APP_PORT", "DB_WAIT_SECONDS", "AUTO_MIGRATE", "APP_TIMEZONE"):
+        assert name in example
+
+
+def test_env_example_has_no_real_secrets():
+    for line in read(".env.example").splitlines():
+        if line.startswith("SMTP_PASSWORD="):
+            assert line == "SMTP_PASSWORD="
+
+
+def test_web_container_serves_frontend_and_proxies_api_to_app():
+    compose = read("docker-compose.yaml")
+    assert "  web:" in compose and "build: ./frontend" in compose
+    assert '"8000:80"' in compose  # интерфейс и API на одном адресе
+    nginx = read("frontend/nginx.conf")
+    assert "proxy_pass http://app:8000" in nginx
+    for prefix in ("api", "docs", "redoc", "openapi"):
+        assert prefix in nginx
+    assert "try_files $uri /index.html" in nginx  # маршруты SPA
+    assert "client_max_body_size" in nginx  # загрузка файлов до 100 МБ
+
+
+def test_app_image_has_no_frontend_stage_and_fastapi_does_not_serve_static():
+    assert "node:" not in read("Dockerfile")
+    assert "node:22" in read("frontend/Dockerfile") and "nginx" in read("frontend/Dockerfile")
+    assert not (ROOT / "src" / "api" / "web.py").exists()
