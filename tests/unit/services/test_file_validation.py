@@ -11,7 +11,7 @@ from src.domain.exceptions import (
     SourceFileNotFoundError,
     UnsupportedFileTypeError,
 )
-from src.services.file_validation import (
+from src.materials.file_validation import (
     FileCheck,
     FileExistsHandler,
     FileSizeHandler,
