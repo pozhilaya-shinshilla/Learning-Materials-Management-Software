@@ -6,8 +6,8 @@ from src.domain.enums import EventType
 from src.domain.models import Event
 from src.notifications.email_sender import EmailSender
 from src.repositories.interfaces import FailedLoginRepository, UserRepository
-from src.services.event_log_service import EventObserver
-from src.services.transaction_hooks import ImmediateHooks, TransactionHooks
+from src.events.service import EventObserver
+from src.database.transaction_hooks import ImmediateHooks, TransactionHooks
 
 DEFAULT_FAILED_LOGIN_THRESHOLD = 3
 
