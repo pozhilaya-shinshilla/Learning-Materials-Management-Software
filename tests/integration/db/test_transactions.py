@@ -8,7 +8,7 @@ from sqlalchemy.orm import sessionmaker
 from src.database.transaction import TransactionalService, TransactionManager
 from src.domain.exceptions import DomainError
 from src.domain.models import Discipline
-from src.repositories.factory import SQLAlchemyRepositoryFactory
+from src.repositories.domain_adapters import SqlDisciplineRepository
 
 
 @pytest.fixture
@@ -18,7 +18,7 @@ def manager(clean_db, session_factory) -> TransactionManager:
 
 @pytest.fixture
 def disciplines(manager):
-    return SQLAlchemyRepositoryFactory(manager.session).create_discipline_repository()
+    return SqlDisciplineRepository(manager.session)
 
 
 def _names(session_factory: sessionmaker) -> list[str]:
@@ -33,22 +33,22 @@ def _names(session_factory: sessionmaker) -> list[str]:
 
 class TestRepositoryDoesNotCommit:
     def test_flushed_row_is_visible_only_inside_transaction(self, db_session, session_factory):
-        repo = SQLAlchemyRepositoryFactory(db_session).create_discipline_repository()
+        repo = SqlDisciplineRepository(db_session)
         saved = repo.add(Discipline(0, "Математика"))
         assert saved.id > 0  # flush выдал id
         assert repo.get_by_id(saved.id) is not None
         assert _names(session_factory) == []  # другое соединение ничего не видит
 
     def test_rollback_discards_repository_writes(self, db_session, session_factory):
-        repo = SQLAlchemyRepositoryFactory(db_session).create_discipline_repository()
+        repo = SqlDisciplineRepository(db_session)
         repo.add(Discipline(0, "Математика"))
         db_session.rollback()
         assert repo.list_all() == []
 
     def test_repositories_share_one_transaction(self, db_session):
-        factory = SQLAlchemyRepositoryFactory(db_session)
-        discipline = factory.create_discipline_repository().add(Discipline(0, "Физика"))
-        assert factory.create_discipline_repository().get_by_id(discipline.id) is not None
+        repository = SqlDisciplineRepository(db_session)
+        discipline = repository.add(Discipline(0, "Физика"))
+        assert repository.get_by_id(discipline.id) is not None
 
 
 class TestTransactionManager:
