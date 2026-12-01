@@ -51,8 +51,8 @@ from src.dtos.requests import (
     MaterialCreateRequest,
     MaterialListQuery,
 )
-from src.services.file_validation import FileCheck, FileSizeHandler
-from src.services.search import MaterialFilter, SearchService
+from src.materials.file_validation import FileCheck, FileSizeHandler
+from src.materials.search import MaterialFilter, SearchService
 from tests.fakes import RecordingEmailSender, make_material, make_user
 
 
