@@ -10,7 +10,7 @@ from src.domain.enums import AccountStatus, EventType, FileType, Role
 from src.domain.models import Event, Material, User
 from src.notifications.email_sender import EmailSender
 from src.security.password_hasher import PasswordHasher
-from src.services.transaction_hooks import Action, TransactionHooks
+from src.database.transaction_hooks import Action, TransactionHooks
 from src.storage.file_storage import FileStorage, StoredFile
 
 
@@ -158,4 +158,3 @@ def make_event(
 ) -> Event:
     """Создать событие журнала."""
     return Event(id=1, user_id=user_id, event_type=event_type, target=target)
-
