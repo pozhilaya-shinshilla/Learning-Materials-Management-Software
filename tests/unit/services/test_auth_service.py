@@ -21,7 +21,7 @@ from src.domain.exceptions import (
     PasswordTooWeakError,
 )
 from src.domain.models import User
-from src.services.auth import AuthService
+from src.auth.service import AuthService
 
 
 @pytest.fixture
