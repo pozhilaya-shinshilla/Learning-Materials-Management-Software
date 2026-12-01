@@ -18,7 +18,7 @@ from src.domain.exceptions import (
     UnknownTopicError,
 )
 from src.domain.validation import MAX_NAME_LENGTH
-from src.services.catalog import CatalogService
+from src.catalog.service import CatalogService
 
 
 @pytest.fixture
