@@ -13,7 +13,7 @@ from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
 from src.api.app import create_app
-from src.services.session import SessionService
+from src.auth.session import SessionService
 
 BAD_IDS = ["0", "-1", "99999999999999999999", "2147483648", "abc", "1.5", "%00", "1%20OR%201=1"]
 BAD_STRINGS = [
