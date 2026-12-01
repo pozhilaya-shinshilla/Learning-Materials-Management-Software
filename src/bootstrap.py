@@ -37,16 +37,16 @@ from src.repositories.interfaces import (
     PasswordResetTokenRepository, TopicRepository, UserRepository,
 )
 from src.security.password_hasher import PasswordHasher, Pbkdf2PasswordHasher
-from src.services.auth import AuthService
-from src.services.catalog import CatalogService
-from src.services.event_log import EventLogService
-from src.services.favorite import FavoriteService
-from src.services.material import MaterialService
-from src.services.search import SearchService
-from src.services.session import SessionService
-from src.services.token_revocation import TokenRevocationObserver
-from src.services.transaction_hooks import TransactionHooks
-from src.services.user_management import UserManagementService
+from src.auth.service import AuthService
+from src.catalog.service import CatalogService
+from src.events.service import EventLogService
+from src.favorites.service import FavoriteService
+from src.materials.service import MaterialService
+from src.materials.search import SearchService
+from src.auth.session import SessionService
+from src.auth.token_revocation import TokenRevocationObserver
+from src.database.transaction_hooks import TransactionHooks
+from src.users.service import UserManagementService
 from src.storage.file_storage import LocalFileStorage
 
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent
