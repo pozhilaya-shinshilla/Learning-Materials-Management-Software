@@ -18,7 +18,7 @@
 
 Внешние действия (письма, файлы) регистрируются через `on_commit` / `on_rollback` и выполняются
 уже по исходу: после `commit` соединение возвращено в пул, а откат не оставляет следов вне БД
-(см. `src/services/transaction_hooks.py`).
+(см. `src/database/transaction_hooks.py`).
 """
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ from typing import Any
 from sqlalchemy.orm import Session, scoped_session, sessionmaker
 
 from src.domain.exceptions import DomainError
-from src.services.transaction_hooks import Action, TransactionHooks
+from src.database.transaction_hooks import Action, TransactionHooks
 
 logger = logging.getLogger(__name__)
 
@@ -135,5 +135,3 @@ class TransactionalService[ServiceT]:
             return attribute
 
         return _TransactionalCall(attribute, self._scope)
-
-        return run_in_transaction
