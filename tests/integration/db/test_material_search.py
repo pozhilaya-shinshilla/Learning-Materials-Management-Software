@@ -19,7 +19,7 @@ from src.repositories.sorting import (
     UploadDateSortStrategy,
 )
 from src.repositories.sqlalchemy import build_tsquery
-from src.services.search_service import MaterialFilter, SearchService
+from src.materials.search import MaterialFilter, SearchService
 from tests.fakes import make_material
 
 TZ = ZoneInfo("Europe/Volgograd")
