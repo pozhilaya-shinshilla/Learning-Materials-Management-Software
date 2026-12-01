@@ -17,7 +17,7 @@ def material_responses(
     result: list[MaterialResponse] = []
     for material in materials:
         if material.author_id not in logins:
-            logins[material.author_id] = context.user_management_service.get_author_login(
+            logins[material.author_id] = context.user_management.get_author_login(
                 material.author_id
             )
         response = MaterialResponse.from_domain(material)
