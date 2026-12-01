@@ -33,16 +33,16 @@ def _token_count(session_factory) -> int:
 def _hold_before_commit(app, service_name: str) -> Gate:
     """Удержать операцию сервиса после записи в журнал, то есть перед самой фиксацией."""
     gate = Gate()
-    after(real(getattr(app.context, service_name))._event_log_service, "record", gate.hold)
+    after(real(getattr(app.context, service_name))._event_log, "record", gate.hold)
     return gate
 
 
 class TestFilesFollowTheTransaction:
     def test_deleted_file_stays_until_the_commit(self, apps, material, tmp_path):
         first, _ = apps
-        gate = _hold_before_commit(first, "material_service")
+        gate = _hold_before_commit(first, "material")
         deleter = Worker(
-            lambda: first.context.material_service.delete_material(first.admin, material.id)
+            lambda: first.context.material.delete_material(first.admin, material.id)
         )
         deleter.start()
         assert gate.entered.wait(15)
@@ -54,10 +54,10 @@ class TestFilesFollowTheTransaction:
 
     def test_rolled_back_delete_keeps_the_file(self, apps, material, tmp_path):
         first, _ = apps
-        after(real(first.context.material_service)._event_log_service, "record", _boom)
+        after(real(first.context.material)._event_log, "record", _boom)
         with pytest.raises(RuntimeError):
-            first.context.material_service.delete_material(first.admin, material.id)
-        assert first.context.material_service.get_material(material.id).title == "A"
+            first.context.material.delete_material(first.admin, material.id)
+        assert first.context.material.get_material(material.id).title == "A"
         assert len(_stored_files(tmp_path)) == 1  # строка на месте, значит, на месте и файл
 
     def test_copy_of_a_rolled_back_upload_is_removed(self, apps, tmp_path):
@@ -65,12 +65,12 @@ class TestFilesFollowTheTransaction:
         discipline, topic = make_catalog(first)
         source = tmp_path / "lecture.pdf"
         source.write_bytes(b"12345")
-        after(real(first.context.material_service)._event_log_service, "record", _boom)
+        after(real(first.context.material)._event_log, "record", _boom)
         with pytest.raises(RuntimeError):
-            first.context.material_service.create_material(
+            first.context.material.create_material(
                 first.admin, "A", "описание", discipline.id, topic.id, source
             )
-        assert first.context.material_service.list_materials() == []
+        assert first.context.material.list_materials() == []
         assert _stored_files(tmp_path) == []  # без строки в БД файл-«сирота» не остался
 
     def test_committed_upload_keeps_its_copy(self, apps, material, tmp_path):
@@ -82,15 +82,15 @@ class TestFilesFollowTheTransaction:
         from src.domain.exceptions import AccountDeletedError
 
         first, second = apps
-        teacher = first.context.user_management_service.create_user(
+        teacher = first.context.user_management.create_user(
             first.admin, "teacher1", "t@example.org", "Password123!", Role.TEACHER
         )
         discipline, topic = make_catalog(first)
         source = tmp_path / "lecture.pdf"
         source.write_bytes(b"12345")
-        second.context.user_management_service.delete_user(second.admin, teacher.id)
+        second.context.user_management.delete_user(second.admin, teacher.id)
         with pytest.raises(AccountDeletedError):
-            first.context.material_service.create_material(
+            first.context.material.create_material(
                 teacher, "A", "описание", discipline.id, topic.id, source
             )
         assert _stored_files(tmp_path) == []
@@ -99,8 +99,8 @@ class TestFilesFollowTheTransaction:
 class TestMailFollowsTheTransaction:
     def test_reset_code_mail_waits_for_the_commit(self, apps, bob):
         first, _ = apps
-        gate = _hold_before_commit(first, "auth_service")
-        request = Worker(lambda: first.context.auth_service.request_password_reset(bob.email))
+        gate = _hold_before_commit(first, "auth")
+        request = Worker(lambda: first.context.auth.request_password_reset(bob.email))
         request.start()
         assert gate.entered.wait(15)
         assert first.mail.sent == []  # код ещё не зафиксирован, письмо с ним рано
@@ -111,9 +111,9 @@ class TestMailFollowsTheTransaction:
 
     def test_rolled_back_request_sends_no_mail(self, apps, bob, session_factory):
         first, _ = apps
-        after(real(first.context.auth_service)._event_log_service, "record", _boom)
+        after(real(first.context.auth)._event_log, "record", _boom)
         with pytest.raises(RuntimeError):
-            first.context.auth_service.request_password_reset(bob.email)
+            first.context.auth.request_password_reset(bob.email)
         assert first.mail.sent == []
         assert _token_count(session_factory) == 0
 
@@ -121,9 +121,9 @@ class TestMailFollowsTheTransaction:
         first, _ = apps
         for _ in range(2):
             with pytest.raises(AuthenticationError):
-                first.context.auth_service.login("bob", "wrong")
-        gate = _hold_before_commit(first, "auth_service")
-        attempt = Worker(lambda: first.context.auth_service.login("bob", "wrong"))
+                first.context.auth.login("bob", "wrong")
+        gate = _hold_before_commit(first, "auth")
+        attempt = Worker(lambda: first.context.auth.login("bob", "wrong"))
         attempt.start()
         assert gate.entered.wait(15)
         assert first.mail.sent == []
@@ -149,8 +149,8 @@ class TestMailFollowsTheTransaction:
                         )
                     )
 
-        real(first.context.auth_service)._email_sender = Probe()
-        first.context.auth_service.request_password_reset(bob.email)
+        real(first.context.auth)._email_sender = Probe()
+        first.context.auth.request_password_reset(bob.email)
         assert idle_in_transaction == [0]
 
     def test_failed_delivery_does_not_undo_the_operation(self, apps, bob, session_factory, caplog):
@@ -160,8 +160,8 @@ class TestMailFollowsTheTransaction:
             def send(self, *args):
                 raise ConnectionError("SMTP недоступен")
 
-        real(first.context.auth_service)._email_sender = Broken()
+        real(first.context.auth)._email_sender = Broken()
         with caplog.at_level(logging.ERROR, logger="src.database.transaction"):
-            first.context.auth_service.request_password_reset(bob.email)  # без ошибки
+            first.context.auth.request_password_reset(bob.email)  # без ошибки
         assert _token_count(session_factory) == 1  # код выдан, транзакция зафиксирована
         assert "SMTP недоступен" in caplog.text  # сбой не потерян: он в журнале
