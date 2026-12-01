@@ -63,17 +63,17 @@ def _token_count(session_factory) -> int:
 class TestResetCode:
     def test_same_code_cannot_be_used_twice_in_parallel(self, apps, bob):
         first, second = apps
-        first.context.auth_service.request_password_reset("bob@example.org")
+        first.context.auth.request_password_reset("bob@example.org")
         code = _code(first)
         barrier = threading.Barrier(2)
         for app in apps:  # оба уже убедились, что код действует, и только потом меняют пароль
-            barrier_after(real(app.context.auth_service), "check_reset_token", barrier)
+            barrier_after(real(app.context.auth), "check_reset_token", barrier)
 
         one = Worker(
-            lambda: first.context.auth_service.reset_password_with_token(code, "First123!")
+            lambda: first.context.auth.reset_password_with_token(code, "First123!")
         )
         two = Worker(
-            lambda: second.context.auth_service.reset_password_with_token(code, "Second123!")
+            lambda: second.context.auth.reset_password_with_token(code, "Second123!")
         )
         one.start(), two.start()
         one.wait(), two.wait()
@@ -82,32 +82,32 @@ class TestResetCode:
         assert sum(e is None for e in errors) == 1, errors
         assert sum(isinstance(e, InvalidResetTokenError) for e in errors) == 1, errors
         winner_password = "First123!" if one.error is None else "Second123!"
-        assert first.context.auth_service.login("bob", winner_password).login == "bob"
+        assert first.context.auth.login("bob", winner_password).login == "bob"
 
     def test_parallel_requests_leave_exactly_one_valid_code(self, apps, bob, session_factory):
         first, second = apps
         gate = Gate()  # первая транзакция держит блокировку строки пользователя до фиксации
-        after(real(first.context.auth_service)._event_log_service, "record", gate.hold)
+        after(real(first.context.auth)._event_log, "record", gate.hold)
 
-        one = Worker(lambda: first.context.auth_service.request_password_reset("bob@example.org"))
-        two = Worker(lambda: second.context.auth_service.request_password_reset("bob@example.org"))
+        one = Worker(lambda: first.context.auth.request_password_reset("bob@example.org"))
+        two = Worker(lambda: second.context.auth.request_password_reset("bob@example.org"))
         run_in_order_of_blocking(one, gate, two)
 
         assert one.error is None and two.error is None
         assert _token_count(session_factory) == 1
         old_code, new_code = _code(first), _code(second)
         with pytest.raises(InvalidResetTokenError):
-            first.context.auth_service.check_reset_token(old_code)
-        assert first.context.auth_service.check_reset_token(new_code).login == "bob"
+            first.context.auth.check_reset_token(old_code)
+        assert first.context.auth.check_reset_token(new_code).login == "bob"
 
     def test_weak_new_password_does_not_burn_the_code(self, apps, bob):
         first, _ = apps
-        first.context.auth_service.request_password_reset("bob@example.org")
+        first.context.auth.request_password_reset("bob@example.org")
         code = _code(first)
         with pytest.raises(ValidationError):
-            first.context.auth_service.reset_password_with_token(code, "short")
-        first.context.auth_service.reset_password_with_token(code, "Strong123!")
-        assert first.context.auth_service.login("bob", "Strong123!").login == "bob"
+            first.context.auth.reset_password_with_token(code, "short")
+        first.context.auth.reset_password_with_token(code, "Strong123!")
+        assert first.context.auth.login("bob", "Strong123!").login == "bob"
 
 
 class TestLosingARaceIsADomainError:
@@ -131,45 +131,45 @@ class TestLosingARaceIsADomainError:
 
     def test_same_login(self, apps):
         def create(email):
-            return lambda app: app.context.user_management_service.create_user(
+            return lambda app: app.context.user_management.create_user(
                 app.admin, "newbie", email, "Password123!", Role.STUDENT
             )
 
         errors = self._race(
-            apps, "user_management_service", "ensure_email_available",
+            apps, "user_management", "ensure_email_available",
             create("one@example.org"), create("two@example.org"),
         )  # fmt: skip
         self._outcome(errors, DuplicateLoginError)
-        users = apps[0].context.user_management_service.list_users(apps[0].admin)
+        users = apps[0].context.user_management.list_users(apps[0].admin)
         assert [u.login for u in users].count("newbie") == 1
 
     def test_same_email(self, apps):
         def create(login):
-            return lambda app: app.context.user_management_service.create_user(
+            return lambda app: app.context.user_management.create_user(
                 app.admin, login, "same@example.org", "Password123!", Role.STUDENT
             )
 
         errors = self._race(
-            apps, "user_management_service", "ensure_email_available",
+            apps, "user_management", "ensure_email_available",
             create("first"), create("second"),
         )  # fmt: skip
         self._outcome(errors, DuplicateEmailError)
 
     def test_same_discipline(self, apps):
         def create(app):
-            return app.context.catalog_service.create_discipline(app.admin, "Математика")
+            return app.context.catalog.create_discipline(app.admin, "Математика")
 
-        errors = self._race(apps, "catalog_service", "ensure_discipline_name_free", create, create)
+        errors = self._race(apps, "catalog", "ensure_discipline_name_free", create, create)
         self._outcome(errors, DuplicateDisciplineError)
 
     def test_same_topic(self, apps):
         first, _ = apps
-        discipline = first.context.catalog_service.create_discipline(first.admin, "Математика")
+        discipline = first.context.catalog.create_discipline(first.admin, "Математика")
 
         def create(app):
-            return app.context.catalog_service.create_topic(app.admin, "Алгебра", discipline.id)
+            return app.context.catalog.create_topic(app.admin, "Алгебра", discipline.id)
 
-        errors = self._race(apps, "catalog_service", "ensure_topic_name_free", create, create)
+        errors = self._race(apps, "catalog", "ensure_topic_name_free", create, create)
         self._outcome(errors, DuplicateTopicError)
 
     def test_same_favorite(self, apps, tmp_path):
@@ -177,11 +177,11 @@ class TestLosingARaceIsADomainError:
         material = make_material(first, tmp_path, "Лекция")
         barrier = threading.Barrier(2)
         for app in apps:
-            repository = real(app.context.favorite_service)._favorite_repository
+            repository = real(app.context.favorite)._favorite_repository
             barrier_after(repository, "exists", barrier)
 
         def add(app):
-            return lambda: app.context.favorite_service.add_favorite(app.admin, material.id)
+            return lambda: app.context.favorite.add_favorite(app.admin, material.id)
 
         one, two = Worker(add(apps[0])), Worker(add(apps[1]))
         one.start(), two.start()
@@ -202,22 +202,22 @@ class TestLosingARaceIsADomainError:
 
 
 def _title(app, material) -> str:
-    return app.context.material_service.get_material(material.id).title
+    return app.context.material.get_material(material.id).title
 
 
 class TestMaterialEditsAreSerialised:
     def _edit(self, app, material, title):
-        return lambda: app.context.material_service.edit_material(
+        return lambda: app.context.material.edit_material(
             app.admin, material.id, title=title
         )
 
     def _undo(self, app, material):
-        return lambda: app.context.material_service.undo_last_edit(app.admin, material.id)
+        return lambda: app.context.material.undo_last_edit(app.admin, material.id)
 
     def test_second_edit_waits_and_snapshots_follow_the_real_history(self, apps, material):
         first, second = apps
         gate = Gate()
-        after(real(first.context.material_service)._event_log_service, "record", gate.hold)
+        after(real(first.context.material)._event_log, "record", gate.hold)
 
         one = Worker(self._edit(first, material, "B"))
         two = Worker(self._edit(second, material, "C"))
@@ -227,18 +227,18 @@ class TestMaterialEditsAreSerialised:
         assert _title(first, material) == "C"
         # Снимки лежат в настоящем порядке: A -> B -> C. Без блокировки оба правщика
         # прочитали бы «A», и вторая отмена вернула бы не «B», а «A».
-        first.context.material_service.undo_last_edit(first.admin, material.id)
+        first.context.material.undo_last_edit(first.admin, material.id)
         assert _title(first, material) == "B"
-        first.context.material_service.undo_last_edit(first.admin, material.id)
+        first.context.material.undo_last_edit(first.admin, material.id)
         assert _title(first, material) == "A"
 
     def test_parallel_undo_steps_back_twice(self, apps, material):
         first, second = apps
-        service = first.context.material_service
+        service = first.context.material
         service.edit_material(first.admin, material.id, title="B")
         service.edit_material(first.admin, material.id, title="C")
         gate = Gate()
-        after(real(first.context.material_service)._event_log_service, "record", gate.hold)
+        after(real(first.context.material)._event_log, "record", gate.hold)
 
         one = Worker(self._undo(first, material))
         two = Worker(self._undo(second, material))
@@ -246,17 +246,17 @@ class TestMaterialEditsAreSerialised:
 
         assert one.error is None and two.error is None
         assert _title(first, material) == "A"  # каждый достал свой снимок, а не один и тот же
-        assert not first.context.material_service.can_undo(material.id)
+        assert not first.context.material.can_undo(material.id)
 
     def test_edit_of_material_deleted_in_parallel_is_an_error_not_a_silent_success(
         self, apps, material
     ):
         first, second = apps
         gate = Gate()
-        after(real(first.context.material_service)._event_log_service, "record", gate.hold)
+        after(real(first.context.material)._event_log, "record", gate.hold)
 
         deleter = Worker(
-            lambda: first.context.material_service.delete_material(first.admin, material.id)
+            lambda: first.context.material.delete_material(first.admin, material.id)
         )
         editor = Worker(self._edit(second, material, "Поздно"))
         run_in_order_of_blocking(deleter, gate, editor)
@@ -268,25 +268,25 @@ class TestMaterialEditsAreSerialised:
 class TestRoleChangeEndsTheSession:
     def test_demoted_teacher_is_signed_out_at_next_step(self, apps):
         first, second = apps
-        service = first.context.user_management_service
+        service = first.context.user_management
         teacher = service.create_user(
             first.admin, "teacher1", "t@example.org", "Password123!", Role.TEACHER
         )
-        session_user = second.context.auth_service.login("teacher1", "Password123!")
-        assert second.context.auth_service.ensure_session_active(session_user).role is Role.TEACHER
+        session_user = second.context.auth.login("teacher1", "Password123!")
+        assert second.context.auth.ensure_session_active(session_user).role is Role.TEACHER
 
         service.change_role(first.admin, teacher.id, Role.STUDENT)
 
         with pytest.raises(RoleChangedError):
-            second.context.auth_service.ensure_session_active(session_user)
+            second.context.auth.ensure_session_active(session_user)
 
     def test_promotion_also_requires_a_new_login(self, apps, bob):
         first, second = apps
-        session_user = second.context.auth_service.login("bob", "Password123!")
-        first.context.user_management_service.change_role(first.admin, bob.id, Role.TEACHER)
+        session_user = second.context.auth.login("bob", "Password123!")
+        first.context.user_management.change_role(first.admin, bob.id, Role.TEACHER)
         with pytest.raises(RoleChangedError):
-            second.context.auth_service.ensure_session_active(session_user)
-        assert second.context.auth_service.login("bob", "Password123!").role is Role.TEACHER
+            second.context.auth.ensure_session_active(session_user)
+        assert second.context.auth.login("bob", "Password123!").role is Role.TEACHER
 
 
 class TestRowLocks:
@@ -311,16 +311,16 @@ class TestRowLocks:
 class TestUserDeletedMidOperation:
     def test_event_of_deleted_user_aborts_the_whole_operation(self, apps, tmp_path):
         first, second = apps
-        service = first.context.user_management_service
+        service = first.context.user_management
         author = service.create_user(
             first.admin, "teacher1", "t@example.org", "Password123!", Role.TEACHER
         )
-        stale_author = second.context.auth_service.login("teacher1", "Password123!")
+        stale_author = second.context.auth.login("teacher1", "Password123!")
         service.delete_user(first.admin, author.id)
 
         with pytest.raises(AccountDeletedError):
-            second.context.catalog_service.create_discipline(stale_author, "Физика")
-        assert first.context.catalog_service.list_disciplines() == []
+            second.context.catalog.create_discipline(stale_author, "Физика")
+        assert first.context.catalog.list_disciplines() == []
 
 
 class TestFailedLoginCounter:
@@ -328,12 +328,12 @@ class TestFailedLoginCounter:
         first, second = apps
         for _ in range(2):  # две попытки уже были: следующая достигает порога (3)
             with pytest.raises(AuthenticationError):
-                first.context.auth_service.login("bob", "wrong")
+                first.context.auth.login("bob", "wrong")
         gate = Gate()
-        after(real(first.context.auth_service)._event_log_service, "record", gate.hold)
+        after(real(first.context.auth)._event_log, "record", gate.hold)
 
-        one = Worker(lambda: first.context.auth_service.login("bob", "wrong"))
-        two = Worker(lambda: second.context.auth_service.login("bob", "wrong"))
+        one = Worker(lambda: first.context.auth.login("bob", "wrong"))
+        two = Worker(lambda: second.context.auth.login("bob", "wrong"))
         run_in_order_of_blocking(one, gate, two)
 
         assert isinstance(one.error, AuthenticationError) and isinstance(
@@ -346,10 +346,10 @@ class TestFailedLoginCounter:
         first, second = apps
         for app in (first, second, first):
             with pytest.raises(AuthenticationError):
-                app.context.auth_service.login("bob", "wrong")
+                app.context.auth.login("bob", "wrong")
         assert len(first.mail.sent) == 1
         with pytest.raises(AuthenticationError):
-            second.context.auth_service.login("bob", "wrong")
+            second.context.auth.login("bob", "wrong")
         assert len(first.mail.sent) + len(second.mail.sent) == 1  # серия началась заново
 
 
@@ -368,13 +368,13 @@ class TestDeletingAnAuthorWhileTheirMaterialIsChanged:
     @pytest.fixture
     def teacher(self, apps):
         first, _ = apps
-        return first.context.user_management_service.create_user(
+        return first.context.user_management.create_user(
             first.admin, "teacher1", "t@example.org", "Password123!", Role.TEACHER
         )
 
     @staticmethod
     def _operation(app, editor, material, name):
-        service = app.context.material_service
+        service = app.context.material
         return {
             "edit": lambda: service.edit_material(editor, material.id, title="B"),
             "undo": lambda: service.undo_last_edit(editor, material.id),
@@ -384,7 +384,7 @@ class TestDeletingAnAuthorWhileTheirMaterialIsChanged:
     @staticmethod
     def _prepare(app, editor, material, name):
         if name == "undo":  # отменять нечего, пока не было правки
-            app.context.material_service.edit_material(editor, material.id, title="B")
+            app.context.material.edit_material(editor, material.id, title="B")
 
     @pytest.mark.parametrize("operation", OPERATIONS)
     @pytest.mark.parametrize("editor_is_author", [True, False])
@@ -397,21 +397,21 @@ class TestDeletingAnAuthorWhileTheirMaterialIsChanged:
         self._prepare(first, editor, material, operation)
         gate = Gate()
         after(
-            real(first.context.material_service)._material_repository,
+            real(first.context.material)._material_repository,
             "get_by_id_for_update",
             gate.hold,
         )
 
         changer = Worker(self._operation(first, editor, material, operation))
         deleter = Worker(
-            lambda: second.context.user_management_service.delete_user(second.admin, teacher.id)
+            lambda: second.context.user_management.delete_user(second.admin, teacher.id)
         )
         run_in_order_of_blocking(changer, gate, deleter)
 
         assert changer.error is None and deleter.error is None, (changer.error, deleter.error)
-        logins = [u.login for u in first.context.user_management_service.list_users(first.admin)]
+        logins = [u.login for u in first.context.user_management.list_users(first.admin)]
         assert "teacher1" not in logins
-        service = first.context.material_service
+        service = first.context.material
         if operation == "delete":
             with pytest.raises(MaterialNotFoundError):
                 service.get_material(material.id)
@@ -428,34 +428,34 @@ class TestDeletingAnAuthorWhileTheirMaterialIsChanged:
         material = make_material(first, tmp_path, "A", author=teacher)
         self._prepare(first, teacher, material, operation)
         gate = Gate()
-        after(real(second.context.user_management_service)._user_repository, "delete", gate.hold)
+        after(real(second.context.user_management)._user_repository, "delete", gate.hold)
 
         deleter = Worker(
-            lambda: second.context.user_management_service.delete_user(second.admin, teacher.id)
+            lambda: second.context.user_management.delete_user(second.admin, teacher.id)
         )
         changer = Worker(self._operation(first, teacher, material, operation))
         run_in_order_of_blocking(deleter, gate, changer)
 
         assert deleter.error is None
         assert isinstance(changer.error, AccountDeletedError), changer.error
-        kept = first.context.material_service.get_material(material.id)
+        kept = first.context.material.get_material(material.id)
         assert kept.title == ("B" if operation == "undo" else "A")  # операция откатилась целиком
 
     def test_admins_deleting_each_other_do_not_deadlock(self, apps):
         first, second = apps
-        service = first.context.user_management_service
+        service = first.context.user_management
         other = service.create_user(
             first.admin, "admin2", "a2@example.org", "Password123!", Role.ADMIN
         )
-        other_session = second.context.auth_service.login("admin2", "Password123!")
+        other_session = second.context.auth.login("admin2", "Password123!")
         gate = Gate()
-        after(real(first.context.user_management_service)._user_repository, "delete", gate.hold)
+        after(real(first.context.user_management)._user_repository, "delete", gate.hold)
 
         one = Worker(
-            lambda: first.context.user_management_service.delete_user(first.admin, other.id)
+            lambda: first.context.user_management.delete_user(first.admin, other.id)
         )
         two = Worker(
-            lambda: second.context.user_management_service.delete_user(
+            lambda: second.context.user_management.delete_user(
                 other_session, first.admin.id
             )
         )
@@ -469,15 +469,15 @@ class TestDeletingAnAuthorWhileTheirMaterialIsChanged:
     def test_two_admins_deleting_the_same_user_leave_one_deletion_event(self, apps, bob):
         first, second = apps
         gate = Gate()
-        after(real(first.context.user_management_service)._user_repository, "delete", gate.hold)
+        after(real(first.context.user_management)._user_repository, "delete", gate.hold)
 
-        one = Worker(lambda: first.context.user_management_service.delete_user(first.admin, bob.id))
+        one = Worker(lambda: first.context.user_management.delete_user(first.admin, bob.id))
         two = Worker(
-            lambda: second.context.user_management_service.delete_user(second.admin, bob.id)
+            lambda: second.context.user_management.delete_user(second.admin, bob.id)
         )
         run_in_order_of_blocking(one, gate, two)
 
         assert one.error is None
         assert isinstance(two.error, UserNotFoundError), two.error  # а не молчаливый «успех»
-        events = first.context.event_log_service.list_events(first.admin)
+        events = first.context.event_log.list_events(first.admin)
         assert [e.target for e in events].count("deleted:bob") == 1
