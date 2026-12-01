@@ -82,6 +82,46 @@ class ApplicationContext:
     catalog: CatalogService
     session: SessionService
 
+    @property
+    def auth_service(self) -> AuthService:
+        """Сервис авторизации для консольного интерфейса."""
+        return self.auth
+
+    @property
+    def user_management_service(self) -> UserManagementService:
+        """Сервис пользователей для консольного интерфейса."""
+        return self.user_management
+
+    @property
+    def material_service(self) -> MaterialService:
+        """Сервис материалов для консольного интерфейса."""
+        return self.material
+
+    @property
+    def search_service(self) -> SearchService:
+        """Сервис поиска для консольного интерфейса."""
+        return self.search
+
+    @property
+    def favorite_service(self) -> FavoriteService:
+        """Сервис избранного для консольного интерфейса."""
+        return self.favorite
+
+    @property
+    def event_log_service(self) -> EventLogService:
+        """Сервис журнала событий для консольного интерфейса."""
+        return self.event_log
+
+    @property
+    def catalog_service(self) -> CatalogService:
+        """Сервис каталога для консольного интерфейса."""
+        return self.catalog
+
+    @property
+    def session_service(self) -> SessionService:
+        """Сервис сессий для консольного интерфейса."""
+        return self.session
+
 
 def build_application_context(
     repositories: RepositorySet,
