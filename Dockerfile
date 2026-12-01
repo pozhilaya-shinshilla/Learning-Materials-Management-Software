@@ -29,7 +29,8 @@ USER app
 
 ENV PATH="/app/.venv/bin:$PATH" \
     APP_HOST=0.0.0.0 \
-    APP_PORT=8000
+    APP_PORT=8000 \
+    APP_MODE=api
 
 EXPOSE 8000
 
