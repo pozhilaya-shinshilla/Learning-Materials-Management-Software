@@ -9,7 +9,7 @@ import pytest
 
 from src.domain.enums import FileType, SortField, SortOrder
 from src.domain.search import MaterialSearchQuery
-from src.services.search import MaterialFilter, MaterialFilterBuilder, SearchService
+from src.materials.search import MaterialFilter, MaterialFilterBuilder, SearchService
 
 
 class TestMaterialFilterBuilder:
