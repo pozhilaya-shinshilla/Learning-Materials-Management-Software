@@ -12,8 +12,8 @@ from src.domain.exceptions import (
     SourceFileNotFoundError,
     UnsupportedFileTypeError,
 )
-from src.services.file_validation import FileCheck, build_file_validation_chain
-from src.services.search import MaterialFilter
+from src.materials.file_validation import FileCheck, build_file_validation_chain
+from src.materials.search import MaterialFilter
 
 
 @pytest.fixture
