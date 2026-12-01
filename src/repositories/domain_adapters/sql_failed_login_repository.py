@@ -1,0 +1,26 @@
+from __future__ import annotations
+
+from ._common import (
+    FailedLoginEntity,
+    SessionLike,
+    interfaces,
+    orm,
+)
+
+
+class SqlFailedLoginRepository(interfaces.FailedLoginRepository):
+    """Неудачные попытки входа в PostgreSQL: счётчик общий для всех процессов."""
+
+    def __init__(self, session: SessionLike) -> None:
+        self._repository = orm.FailedLoginRepository(session)
+
+    def register(self, login: str) -> int:
+        """Записать неудачную попытку и вернуть число попыток подряд для этого логина."""
+        self._repository.lock_login(login)
+        self._repository.add(FailedLoginEntity(login=login))
+        return self._repository.count_by_login(login)
+
+    def reset(self, login: str) -> None:
+        """Забыть попытки логина (успешный вход или отправленное оповещение)."""
+        self._repository.delete_by_login(login)
+
