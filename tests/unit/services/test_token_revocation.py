@@ -6,7 +6,7 @@ import pytest
 
 from src.domain.enums import EventType
 from src.domain.models import Event
-from src.services.token_revocation import TokenRevocationObserver
+from src.auth.token_revocation import TokenRevocationObserver
 
 
 class RecordingTokens:
