@@ -6,7 +6,7 @@ import pytest
 
 from src.domain.enums import EventType
 from src.domain.exceptions import AuthenticationError, DomainError, ForeignMaterialAccessError
-from src.services.event_log import EventLogService
+from src.events.service import EventLogService
 from tests.integration.conftest import _register
 
 
