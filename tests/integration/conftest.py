@@ -49,4 +49,3 @@ def _register(context, admin, login, role) -> User:
     service = context.user_management
     name = next(m for m in dir(service) if m.startswith(("create", "register", "add")))
     return getattr(service, name)(admin, login, f"{login}@example.org", "Password123!", role)
-
