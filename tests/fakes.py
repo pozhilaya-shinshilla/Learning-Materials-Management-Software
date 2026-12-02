@@ -1,12 +1,12 @@
 """Заглушки и подставные объекты для юнит-тестов: никаких диска, почты и консоли."""
 
-from src.cli.console_io import ConsoleIO
 from __future__ import annotations
 
 from collections.abc import Iterable
 from datetime import UTC, datetime
 from pathlib import Path
 
+from src.cli.console_io import ConsoleIO
 from src.domain.enums import AccountStatus, EventType, FileType, Role
 from src.domain.models import Event, Material, User
 from src.notifications.email_sender import EmailSender
