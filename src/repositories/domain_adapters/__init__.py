@@ -1,0 +1,14 @@
+from .sql_auth_token_repository import SqlAuthTokenRepository as SqlAuthTokenRepository
+from .sql_discipline_repository import SqlDisciplineRepository as SqlDisciplineRepository
+from .sql_event_repository import SqlEventRepository as SqlEventRepository
+from .sql_failed_login_repository import SqlFailedLoginRepository as SqlFailedLoginRepository
+from .sql_favorite_repository import SqlFavoriteRepository as SqlFavoriteRepository
+from .sql_material_repository import SqlMaterialRepository as SqlMaterialRepository
+from .sql_material_revision_repository import (
+    SqlMaterialRevisionRepository as SqlMaterialRevisionRepository,
+)
+from .sql_password_reset_token_repository import (
+    SqlPasswordResetTokenRepository as SqlPasswordResetTokenRepository,
+)
+from .sql_topic_repository import SqlTopicRepository as SqlTopicRepository
+from .sql_user_repository import SqlUserRepository as SqlUserRepository
