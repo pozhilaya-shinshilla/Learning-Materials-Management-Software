@@ -16,8 +16,6 @@ config = context.config
 # `fileConfig` из alembic.ini сбросил бы его (уровень, формат). Без этого флага (команда
 # `alembic ...` из консоли) логирование настраивается по alembic.ini, как обычно.
 if config.config_file_name is not None and config.attributes.get("configure_logging", True):
-    # Без `disable_existing_loggers=False` fileConfig молча отключает все уже созданные логгеры
-    # приложения (например, журнал отправки писем), если миграции запускаются из его процесса.
     fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 # URL берётся из настроек приложения: и приложение, и Alembic читают settings.database_url.
