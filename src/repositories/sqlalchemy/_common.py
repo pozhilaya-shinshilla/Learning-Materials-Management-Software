@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable as Iterable
 from datetime import datetime as datetime
 
@@ -23,6 +24,10 @@ from src.repositories.sorting import DEFAULT_SORT_STRATEGIES as DEFAULT_SORT_STR
 # Номер «пространства» консультативных блокировок счётчика неудачных входов: блокировки
 # PostgreSQL общие на всю базу, и чужие ключи не должны совпасть с нашими.
 FAILED_LOGIN_LOCK_NAMESPACE = 7001
+
+# Ограничиваем длину tsquery и допускаем только буквенно-цифровые токены.
+_QUERY_WORD = re.compile(r"[0-9a-zа-яё]+")
+_MAX_QUERY_WORDS = 20
 
 # `scoped_session` ведёт себя как `Session`; его выдаёт TransactionManager (сессия на операцию).
 type SessionLike = Session | scoped_session[Session]
@@ -44,4 +49,3 @@ def build_tsquery(text: str | None) -> str | None:
         return None
     words = _QUERY_WORD.findall(text.casefold())[:_MAX_QUERY_WORDS]
     return " & ".join(f"'{word}':*" for word in words) or None
-
