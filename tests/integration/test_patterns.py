@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from src.domain.enums import EventType
+from src.domain.enums import EventType, Role
 from src.domain.exceptions import AuthenticationError, DomainError, ForeignMaterialAccessError
 from src.events.service import EventLogService
 from tests.integration.conftest import _register
