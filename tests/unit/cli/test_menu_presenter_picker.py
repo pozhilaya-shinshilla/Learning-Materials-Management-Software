@@ -19,7 +19,7 @@ from src.domain.exceptions import (
     UserNotInListError,
 )
 from src.domain.models import Discipline, Event, Topic
-from src.services.catalog_service import CatalogService
+from src.catalog.service import CatalogService
 from tests.fakes import ScriptedIO, make_material, make_user
 
 
