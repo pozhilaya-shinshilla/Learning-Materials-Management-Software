@@ -1,5 +1,6 @@
 """Заглушки и подставные объекты для юнит-тестов: никаких диска, почты и консоли."""
 
+from src.cli.console_io import ConsoleIO
 from __future__ import annotations
 
 from collections.abc import Iterable
