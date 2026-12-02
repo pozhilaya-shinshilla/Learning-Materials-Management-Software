@@ -242,7 +242,7 @@ class TestBootstrap:
         """Письмо из открытой транзакции или транзакция без хуков — ошибка сборки, а не молчание."""
         from contextlib import nullcontext
 
-        from src.services.transaction_hooks import ImmediateHooks
+        from src.database.transaction_hooks import ImmediateHooks
 
         arguments = (
             {"transaction_scope": nullcontext}
@@ -260,18 +260,11 @@ class TestBootstrap:
         )
         assert (tmp_path / "new" / "dir").is_dir()
 
-    def test_custom_repository_factory_is_used(self, tmp_path, settings, db_session):
-        from src.repositories.factory import SQLAlchemyRepositoryFactory
-
-        class Counting(SQLAlchemyRepositoryFactory):
-            created = 0
-
-            def create_user_repository(self):
-                Counting.created += 1
-                return super().create_user_repository()
-
-        build_application_context(Counting(db_session), upload_root=tmp_path, admin=settings)
-        assert Counting.created == 1
+    def test_injected_repository_set_is_used(self, tmp_path, settings, repository_factory):
+        context = build_application_context(
+            repository_factory, upload_root=tmp_path, admin=settings
+        )
+        assert context.user_management._user_repository is repository_factory.users
 
     def test_smtp_sender_is_chosen_when_configured(self, tmp_path, settings, monkeypatch):
         from src.bootstrap import _default_email_sender
