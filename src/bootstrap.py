@@ -4,10 +4,14 @@ from collections.abc import Callable
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TypeVar, cast
+from typing import cast, TypeVar
 
 from sqlalchemy.orm import Session, sessionmaker
 
+from src.auth.service import AuthService
+from src.auth.session import SessionService
+from src.auth.token_revocation import TokenRevocationObserver
+from src.catalog.service import CatalogService
 from src.configs.settings import (
     AdminSettings,
     load_admin_settings,
@@ -15,8 +19,13 @@ from src.configs.settings import (
     load_smtp_settings,
 )
 from src.database.transaction import TransactionalService, TransactionManager
+from src.database.transaction_hooks import TransactionHooks
 from src.domain.enums import Role
 from src.domain.models import User
+from src.events.service import EventLogService
+from src.favorites.service import FavoriteService
+from src.materials.search import SearchService
+from src.materials.service import MaterialService
 from src.notifications.email_sender import (
     ConsoleEmailSender,
     EmailSender,
@@ -26,28 +35,32 @@ from src.notifications.email_sender import (
 from src.notifications.login_alerts import FailedLoginAlertObserver
 from src.notifications.smtp_sender import SmtpEmailSender
 from src.repositories.domain_adapters import (
-    SqlAuthTokenRepository, SqlDisciplineRepository, SqlEventRepository,
-    SqlFailedLoginRepository, SqlFavoriteRepository, SqlMaterialRepository,
-    SqlMaterialRevisionRepository, SqlPasswordResetTokenRepository, SqlTopicRepository,
+    SqlAuthTokenRepository,
+    SqlDisciplineRepository,
+    SqlEventRepository,
+    SqlFailedLoginRepository,
+    SqlFavoriteRepository,
+    SqlMaterialRepository,
+    SqlMaterialRevisionRepository,
+    SqlPasswordResetTokenRepository,
+    SqlTopicRepository,
     SqlUserRepository,
 )
 from src.repositories.interfaces import (
-    AuthTokenRepository, DisciplineRepository, EventRepository, FailedLoginRepository,
-    FavoriteRepository, MaterialRepository, MaterialRevisionRepository,
-    PasswordResetTokenRepository, TopicRepository, UserRepository,
+    AuthTokenRepository,
+    DisciplineRepository,
+    EventRepository,
+    FailedLoginRepository,
+    FavoriteRepository,
+    MaterialRepository,
+    MaterialRevisionRepository,
+    PasswordResetTokenRepository,
+    TopicRepository,
+    UserRepository,
 )
 from src.security.password_hasher import PasswordHasher, Pbkdf2PasswordHasher
-from src.auth.service import AuthService
-from src.catalog.service import CatalogService
-from src.events.service import EventLogService
-from src.favorites.service import FavoriteService
-from src.materials.service import MaterialService
-from src.materials.search import SearchService
-from src.auth.session import SessionService
-from src.auth.token_revocation import TokenRevocationObserver
-from src.database.transaction_hooks import TransactionHooks
-from src.users.service import UserManagementService
 from src.storage.file_storage import LocalFileStorage
+from src.users.service import UserManagementService
 
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _UPLOAD_STORAGE_ROOT = _PROJECT_ROOT / "data" / "uploads"
@@ -131,12 +144,13 @@ def build_application_context(
     transaction_scope: Callable[[], AbstractContextManager[None]] | None = None,
     transaction_hooks: TransactionHooks | None = None,
 ) -> ApplicationContext:
-    """Создать репозитории и сервисы, затем добавить учётную запись администратора.
+    """Собрать сервисы из переданных репозиториев и создать администратора.
 
-    `repositories` обязателен: данные всегда лежат в PostgreSQL (в `main.py` передаётся
-    `RepositorySet` с реализациями SQLAlchemy`). `transaction_scope` — контекстный менеджер транзакции: каждая
-    операция сервиса выполняется внутри него, а фиксирует транзакцию владелец сессии, а не
-    репозиторий. Без него транзакцией управляет вызывающий код (так собираются тесты).
+    `repositories` обязателен: при запуске используются реализации SQLAlchemy,
+    а в тестах допускаются реализации в памяти. `transaction_scope` — контекстный менеджер
+    транзакции: каждая операция сервиса выполняется внутри него, а фиксирует транзакцию
+    владелец сессии, а не репозиторий. Без него транзакцией управляет вызывающий код
+    (так собираются тесты).
     `transaction_hooks` — тот же владелец транзакции (`TransactionManager`) в роли «по исходу»:
     письма и удаление файлов откладываются до фиксации, а копия файла убирается при откате.
     Область транзакции и хуки задаются вместе: письмо, отправленное из открытой транзакции,
